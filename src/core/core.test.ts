@@ -112,12 +112,12 @@ describe('dungeon movement', () => {
     game.state.x = chest.x - 1;
     game.state.y = chest.y;
     game.state.dir = 1;
-    const before = game.state.inventory.sapTonic;
+    const before = game.state.inventory.spiritDew;
     // Walking into it doesn't work: it's an object you open.
     expect(game.step(1, 0)).toEqual([{ type: 'chestAhead', opened: false }]);
     expect(game.state.x).toBe(chest.x - 1);
     expect(game.interact().type).toBe('chest');
-    expect(game.state.inventory.sapTonic).toBe(before + 2);
+    expect(game.state.inventory.spiritDew).toBe(before + 2);
     expect(game.interact().type).toBe('emptyChest');
     // Once it is empty, the party can step over it.
     expect(game.step(1, 0)).toEqual([{ type: 'moved' }]);

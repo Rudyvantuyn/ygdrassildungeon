@@ -132,6 +132,8 @@ export interface GameState {
   adviceOff?: boolean;
   /** Floors whose map Sigrid has bought (src/core/charting.ts): each pays once. */
   mapsSold?: number[];
+  /** The save knows Mossy Hollow I's chest at the end of the first corridor (December 2026). */
+  firstChest?: boolean;
   /** The party came onto this floor from above (not back up its stairs), so its stairs down can count for the Pacifist's Walk. */
   fromAbove?: boolean;
   /** Where the party last walked into a wall (for a deed). */
@@ -222,6 +224,13 @@ export class Game {
     state.choices ??= {};
     if (!Number.isFinite(state.gold)) state.gold = 0;
     if (!Number.isInteger(state.deepest) || state.deepest < 0) state.deepest = 0;
+    // December 2026: Mossy Hollow I got a chest at the end of its first corridor, first in reading order, so the chests
+    // opened in older saves move up one (and its Fragment, kept in `fragments`, stays found).
+    if (!state.firstChest && floors === FLOORS) {
+      const p = state.progress[0];
+      if (p) p.openedChests = p.openedChests.map((i) => i + 1);
+    }
+    state.firstChest = true;
     // Sigrid only began buying maps in November 2026: saves from before count the earlier chapters' maps as sold, so a
     // deep party is not paid for thirty floors at once; the chapter it is in still pays.
     if (!Array.isArray(state.mapsSold)) {
@@ -371,6 +380,7 @@ export class Game {
       quests: {},
       story: [],
       choices: {},
+      firstChest: true,
     }, floors);
     game.rollEncounterAt();
     return game;

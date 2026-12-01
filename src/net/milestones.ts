@@ -16,6 +16,10 @@ export type Milestone =
   | 'carriedHome'
   // Between the first win and the first guardian (added November 2026, to see where players stop there).
   | 'firstFight'
+  // The first minutes after the first win (added December 2026).
+  | 'firstChest'
+  | 'level2'
+  | 'wins3'
   | 'floor2'
   | 'floor3'
   | 'level3'

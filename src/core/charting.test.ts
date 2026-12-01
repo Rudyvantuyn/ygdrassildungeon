@@ -72,3 +72,18 @@ describe("Sigrid's maps", () => {
     expect(loaded.state.mapsSold).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 });
+
+describe('the first chest of Mossy Hollow I', () => {
+  it('lies at the end of the first corridor, and older saves keep their opened chests', () => {
+    const game = Game.newGame(1);
+    const m = parseFloor(FLOORS[0]);
+    expect(m.chests[0]).toEqual({ x: 6, y: 1 });
+    expect(game.state.firstChest).toBe(true);
+    const old = structuredClone(game.state);
+    delete old.firstChest;
+    old.progress[0].openedChests = [0, 1];
+    const loaded = Game.fromState(old);
+    expect(loaded.state.progress[0].openedChests).toEqual([1, 2]);
+    expect(Game.fromState(structuredClone(loaded.state)).state.progress[0].openedChests).toEqual([1, 2]);
+  });
+});

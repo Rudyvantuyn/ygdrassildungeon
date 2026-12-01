@@ -291,6 +291,14 @@ export const TIPS: TipDef[] = [
     ],
   },
   {
+    id: 'wayDown',
+    title: 'The way down',
+    speaker: 'sigrid',
+    pages: [
+      'Well fought. The stairs down lie to the south-east of this floor; your map marks them once you see them. Go down when you feel ready, or fight here a while first: every floor deeper bites harder, and pays better.',
+    ],
+  },
+  {
     id: 'flasks',
     title: 'Flasks',
     speaker: 'hilde',

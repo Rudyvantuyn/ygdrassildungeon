@@ -1584,6 +1584,7 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
         this.fx = { kind: 'step', start: this.now, ...this.stepDir };
         return;
       case 'chest':
+        if (!this.coop && !this.trial && !this.wyrd) milestone('firstChest');
         audio.play('chest');
         this.toast(`Found ${describeLoot(ev.loot)} in the chest!`);
         if (ev.fragment) this.showFragment(ev.fragment, () => this.enterExplore());
@@ -1760,6 +1761,8 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
     if (combat.outcome === 'victory' && !this.coop && !this.trial && !this.wyrd && !combat.echo) {
       milestone('firstWin');
       const top = Math.max(...this.game.state.party.map((m) => m.level));
+      if (top >= 2) milestone('level2');
+      if (this.game.state.battles >= 3) milestone('wins3');
       if (top >= 3) milestone('level3');
       if (top >= 6) milestone('level6');
       if (combat.boss && this.game.state.floor === 2) milestone('elder');
@@ -1794,6 +1797,8 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
       levelUps.push(el('div', { className: 'levelup saga', text: borne ? `The skalds have a name for ${member.name}: ${fullName(member)}!` : `${member.name} earned another byname: ${fullName({ name: member.name, byname: byname.id })}. Choose it in the saga.` }));
     }
     this.noticeTip('victory');
+    // On the very first floor, before anyone has gone deeper: say where the way on is.
+    if (!this.coop && !this.trial && !this.wyrd && this.game.state.floor === 0 && this.game.state.deepest === 0) this.noticeTip('wayDown');
     // A chapter's last guardian: tell the way home now, before the walk back up.
     if (combat.boss && !combat.echo && !this.coop && !this.trial && !this.wyrd && this.game.state.floor % FLOORS_PER_CHAPTER === FLOORS_PER_CHAPTER - 1) this.noticeTip('chapterHome');
     // After the first guardian, once: the community, at the moment a player is most pleased with the game.

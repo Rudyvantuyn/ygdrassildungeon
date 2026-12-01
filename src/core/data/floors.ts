@@ -101,7 +101,7 @@ export const FLOORS: FloorDef[] = [
     name: 'Mossy Hollow I',
     rows: [
       '################',
-      '#S....#.......T#',
+      '#S....T.......T#',
       '#.###.#.#####..#',
       '#.#...#.#...#..#',
       '#.#.###.#.#.#.##',
@@ -125,7 +125,9 @@ export const FLOORS: FloorDef[] = [
       { enemies: ['briarGnawer'], weight: 2 },
       { enemies: ['briarGnawer', 'duskwing', 'bogling'], weight: 1 },
     ],
-    chests: [{ item: 'sapTonic', qty: 2 }, { gold: 60 }],
+    // The first chest lies at the end of the first corridor, a few steps from the start (December 2026, to give the first
+    // minutes a find); old saves move their opened chests up one (see the constructor in src/core/game.ts).
+    chests: [{ item: 'spiritDew', qty: 2 }, { item: 'sapTonic', qty: 2 }, { gold: 60 }],
     prowlers: [],
     palette: {
       textures: 'forest',

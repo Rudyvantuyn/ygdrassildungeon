@@ -10,6 +10,14 @@ export interface ChangeDay {
 
 export const CHANGES: ChangeDay[] = [
   {
+    date: '2026-12-01',
+    changes: [
+      'New: the first corridor of Mossy Hollow I now ends in a chest, a few steps from the start, with something from the Rootdeep\'s past inside.',
+      'New: after your first win on the first floor, Sigrid tells you where the way down lies.',
+      'Changed: the anonymous progress counts now also count the first chest opened, level 2 and three fights, to see how the first minutes go. See Privacy & Terms.',
+    ],
+  },
+  {
     date: '2026-11-25',
     changes: [
       'New: the small map has a button (⤢) that opens the full map, and a Marks button next to Erase, so marks and notes are one click away. (Thanks for the idea on Reddit!)',
