@@ -2,7 +2,7 @@
  * The town of Lindholm at dusk, at the roots of the Great Tree.
  * `focus` lights up the building that matches the selected town menu entry.
  */
-import { sprite } from './sprites';
+import { drawSafely, sprite } from './sprites';
 
 export type TownSpot = 'inn' | 'hall' | 'shop' | 'board' | 'rootdeep' | 'horn' | 'echoes';
 
@@ -418,6 +418,6 @@ function paintScene(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: num
   const dy = (h - dh) / 2 + Math.cos(time / 11000) * 5;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.drawImage(img, dx, dy, dw, dh);
+  drawSafely(ctx, img, dx, dy, dw, dh);
   ctx.restore();
 }

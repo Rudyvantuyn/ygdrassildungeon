@@ -2,7 +2,7 @@
  * Painted map icons (art/icons/<id>.webp): stone medallions for stairs, chests, springs, gathering spots,
  * guardians, prowlers and the player's own marks. Until one has loaded, callers draw a plain glyph instead.
  */
-import { sprite } from './sprites';
+import { drawSafely, sprite } from './sprites';
 
 export type IconId = 'down' | 'up' | 'chest' | 'spring' | 'danger' | 'note' | 'forage' | 'mine' | 'fell' | 'fish' | 'boss' | 'prowler' | 'gate';
 
@@ -26,7 +26,7 @@ export function drawIcon(ctx: CanvasRenderingContext2D, id: IconId, x: number, y
   ctx.save();
   ctx.globalAlpha = alpha * (dim ? 0.5 : 1);
   if (dim) ctx.filter = 'grayscale(1)';
-  ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+  drawSafely(ctx, img, x - size / 2, y - size / 2, size, size);
   ctx.restore();
   return true;
 }

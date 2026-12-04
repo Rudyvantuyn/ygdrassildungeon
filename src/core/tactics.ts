@@ -16,6 +16,9 @@ export function chooseCommands(combat: Combat): (Command | null)[] {
   const hurt = party.flatMap((m, i) => (isAlive(m) && m.hp < memberStats(m).hp * 0.45 ? [i] : []));
   const fallen = party.flatMap((m, i) => (isAlive(m) ? [] : [i]));
   let mossLeft = combat.inventory.kindlingMoss ?? 0;
+  // A party with no Mender standing passes round a mead when three or more are hurt (once a round).
+  const healerUp = party.some((p) => isAlive(p) && p.classId === 'mender');
+  let mead: 'feastHorn' | 'meadSkin' | null = healerUp || hurt.length < 3 ? null : (combat.inventory.feastHorn ?? 0) > 0 ? 'feastHorn' : (combat.inventory.meadSkin ?? 0) > 0 ? 'meadSkin' : null;
 
   return party.map((m, i): Command | null => {
     if (!isAlive(m)) return null;
@@ -24,6 +27,11 @@ export function chooseCommands(combat: Combat): (Command | null)[] {
     if (fallen.length && mossLeft > 0 && (m.classId !== 'mender' || !canUse(i, 'rekindle'))) {
       mossLeft -= 1;
       return { kind: 'item', item: 'kindlingMoss', target: fallen.shift()! };
+    }
+    if (mead) {
+      const item = mead;
+      mead = null;
+      return { kind: 'item', item, target: -1 };
     }
     switch (m.classId) {
       case 'mender': {

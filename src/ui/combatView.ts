@@ -14,6 +14,7 @@ import type { ModStat } from '../core/types';
 import type { ItemId } from '../core/types';
 import type { CorridorRenderer } from '../render/corridor';
 import { drawMonster, monsterSprite } from '../render/monsters';
+import { drawSafely } from '../render/sprites';
 import { drawTownScene } from '../render/town';
 import { hasPainting, monsterPainting } from '../render/paintings';
 import { audio, type Sfx } from '../audio/audio';
@@ -272,7 +273,7 @@ export class CombatView {
       const dw = img.naturalWidth * k;
       const dh = img.naturalHeight * k;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      drawSafely(ctx, img, (w - dw) / 2, (h - dh) / 2, dw, dh);
       ctx.imageSmoothingEnabled = true;
     }
     if (this.combat.boss || this.combat.prowler) {
@@ -318,14 +319,14 @@ export class CombatView {
       if (pic) {
         const side = Math.min(pic.naturalWidth, pic.naturalHeight);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(pic, (pic.naturalWidth - side) / 2, (pic.naturalHeight - side) / 2, side, side, tx, ty, t, t);
+        drawSafely(ctx, pic, (pic.naturalWidth - side) / 2, (pic.naturalHeight - side) / 2, side, side, tx, ty, t, t);
         ctx.imageSmoothingEnabled = true;
       } else {
         const spr = monsterSprite(enemy.def);
         if (spr) {
           ctx.imageSmoothingEnabled = false;
           const k = Math.min(t / spr.naturalWidth, t / spr.naturalHeight);
-          ctx.drawImage(spr, tx + (t - spr.naturalWidth * k) / 2, ty + (t - spr.naturalHeight * k) / 2, spr.naturalWidth * k, spr.naturalHeight * k);
+          drawSafely(ctx, spr, tx + (t - spr.naturalWidth * k) / 2, ty + (t - spr.naturalHeight * k) / 2, spr.naturalWidth * k, spr.naturalHeight * k);
         }
       }
       ctx.strokeStyle = '#d6a95c';
@@ -493,6 +494,7 @@ export class CombatView {
       if (cmd.kind === 'item') {
         if ((this.combat.inventory[cmd.item] ?? 0) <= 0) return false;
         if (ITEMS[cmd.item].effect === 'throw') return this.combat.livingEnemies().length > 0;
+        if (ITEMS[cmd.item].effect === 'hpAll') return true;
         return ITEMS[cmd.item].effect === 'revive' ? !isAlive(party[cmd.target]) : isAlive(party[cmd.target]);
       }
       if (cmd.kind === 'flee') return this.combat.canFlee;
@@ -606,7 +608,9 @@ export class CombatView {
         description: ITEMS[id].description,
         disabled: left <= 0,
         onSelect: () =>
-          ITEMS[id].effect === 'throw'
+          ITEMS[id].effect === 'hpAll'
+            ? this.setCommand({ kind: 'item', item: id, target: -1 })
+            : ITEMS[id].effect === 'throw'
             ? this.chooseEnemy((t) => this.setCommand({ kind: 'item', item: id, target: t }), () => this.showItemMenu())
             : this.chooseAlly((t) => this.setCommand({ kind: 'item', item: id, target: t }), () => this.showItemMenu(), ITEMS[id].effect === 'revive'),
       };

@@ -29,7 +29,7 @@ import { DeedBanner, bookOfDeeds } from './deedsView';
 import { WYRD_REWARDS, bringWyrdHome, markWyrdStarted, threadsFor, wyrdDay, wyrdDayNumber, wyrdShareText, wyrdViewDepth, type WyrdResult } from '../core/wyrd';
 import { clockNow } from '../net/clock';
 import { drawTownScene, preloadTownScenes } from '../render/town';
-import { preload, sprite } from '../render/sprites';
+import { drawSafely, preload, sprite } from '../render/sprites';
 import { audio } from '../audio/audio';
 import { themeFor } from '../audio/compose';
 import { CombatView, type CombatHost, type RoundDriver } from './combatView';
@@ -353,7 +353,7 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
       const img = sprite(this.storyImage)!;
       const k = Math.max(VIEW_W / img.naturalWidth, VIEW_H / img.naturalHeight);
       const w = img.naturalWidth * k, h = img.naturalHeight * k;
-      ctx.drawImage(img, (VIEW_W - w) / 2, (VIEW_H - h) / 2, w, h);
+      drawSafely(ctx, img, (VIEW_W - w) / 2, (VIEW_H - h) / 2, w, h);
     } else if (this.game?.state.location === 'town') {
       // During the story the whole town is shown, without a caption under the text box.
       const story = this.mode === 'story';
@@ -2226,7 +2226,20 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
       detail: `×${inv[id] ?? 0}`,
       description: ITEMS[id].description,
       disabled: (inv[id] ?? 0) <= 0,
-      onSelect: () =>
+      onSelect: () => {
+        if (ITEMS[id].effect === 'hpAll') {
+          // Passed round: everyone still standing drinks.
+          audio.play('heal');
+          inv[id] -= 1;
+          count(this.game, 'itemsDescent');
+          party.forEach((m, t) => {
+            if (!isAlive(m)) return;
+            const a = this.party.anchor(t);
+            floater(this.floaters, a.x, a.y, `+${healMember(m, ITEMS[id].amount)}`, 'heal');
+          });
+          this.updateHud();
+          return this.packItems();
+        }
         this.pickAlly(`Use ${ITEMS[id].name} on whom?`, (t) => {
           const def = ITEMS[id];
           audio.play(def.effect === 'revive' ? 'revive' : 'heal');
@@ -2238,7 +2251,8 @@ export class App implements CombatHost, TownHost, CoopHost, HornstoneHost {
           floater(this.floaters, a.x, a.y, `+${amount}${def.effect === 'sp' ? ' SP' : ''}`, 'heal');
           this.updateHud();
           this.packItems();
-        }, () => this.packItems(), ITEMS[id].effect === 'revive', ITEMS[id].effect === 'sp' ? 'sp' : ITEMS[id].effect === 'hp' ? 'hp' : undefined),
+        }, () => this.packItems(), ITEMS[id].effect === 'revive', ITEMS[id].effect === 'sp' ? 'sp' : ITEMS[id].effect === 'hp' ? 'hp' : undefined);
+      },
     }));
     this.subMenu('Items', items, () => this.openPack());
   }

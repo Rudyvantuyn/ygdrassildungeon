@@ -6,9 +6,10 @@ export interface ItemDef {
   /**
    * hp/sp restore an ally; cure removes ailments; revive (amount = % of max HP) wakes a fallen ally;
    * home returns the party to town (outside combat only); token is a keepsake with a use in town;
+   * hpAll restores `amount` HP to every adventurer still standing;
    * throw is hurled at one enemy (amount = power), hitting like a rune of `element` cast at the thrower's level.
    */
-  effect: 'hp' | 'sp' | 'cure' | 'revive' | 'home' | 'token' | 'throw';
+  effect: 'hp' | 'sp' | 'cure' | 'revive' | 'home' | 'token' | 'throw' | 'hpAll';
   /** What a thrown item hits with. */
   element?: Element;
   amount: number;
@@ -21,6 +22,9 @@ export interface ItemDef {
 export const ITEMS: Record<ItemId, ItemDef> = {
   sapTonic: { id: 'sapTonic', name: 'Sap Tonic', effect: 'hp', amount: 60, price: 30, description: 'A bitter tonic brewed from tree sap. Restores 60 HP.' },
   tideDraught: { id: 'tideDraught', name: 'Tide Draught', effect: 'hp', amount: 200, price: 110, minFloor: 5, description: 'Kelp and salt boiled into a strong draught. Restores 200 HP.' },
+  // Healing for the whole party in one turn, for parties with no healer: dearer per HP than tonics.
+  meadSkin: { id: 'meadSkin', name: 'Mead Skin', effect: 'hpAll', amount: 60, price: 160, minFloor: 2, description: 'A skin of honeyed mead, passed round. Everyone still standing gets back 60 HP.' },
+  feastHorn: { id: 'feastHorn', name: 'Feast Horn', effect: 'hpAll', amount: 250, price: 600, minFloor: 6, description: 'A drinking horn of spiced mead from a feast in Lindholm. Everyone still standing gets back 250 HP.' },
   spiritDew: { id: 'spiritDew', name: 'Spirit Dew', effect: 'sp', amount: 25, price: 70, description: 'Morning dew gathered from the Great Tree. Restores 25 SP.' },
   clearwater: { id: 'clearwater', name: 'Clearwater', effect: 'cure', amount: 0, price: 40, description: 'Spring water blessed at the roots. Cures poison, sleep and paralysis. Only in a fight.' },
   kindlingMoss: {

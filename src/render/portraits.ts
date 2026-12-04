@@ -1,6 +1,6 @@
 import type { ClassId } from '../core/types';
 import { shade } from './color';
-import { onSpriteLoad, sprite } from './sprites';
+import { drawSafely, onSpriteLoad, sprite } from './sprites';
 
 /** People of Lindholm with a painted portrait (art/people/<id>.webp). */
 export type NpcId = 'gerd' | 'hilde' | 'brynja' | 'sigrid' | 'ketil' | 'hjalmar' | 'ylva' | 'aske' | 'torvald' | 'hrodna' | 'eira';
@@ -57,7 +57,7 @@ function drawHero(ctx: CanvasRenderingContext2D, size: number, classId: ClassId,
   if (img) {
     ctx.imageSmoothingEnabled = false;
     // The whole figure, weapon and all.
-    ctx.drawImage(img, 0, 0, s, s);
+    drawSafely(ctx, img, 0, 0, s, s);
   } else {
     onSpriteLoad(path, () => drawHero(ctx, size, classId, name, accent, look));
   }
@@ -90,7 +90,7 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, size: number, kind: 
   ctx.clip();
   // The faces sit a little above the middle of the paintings.
   const zoom = 1.12;
-  ctx.drawImage(img, (s - s * zoom) / 2, -s * 0.02, s * zoom, s * zoom);
+  drawSafely(ctx, img, (s - s * zoom) / 2, -s * 0.02, s * zoom, s * zoom);
   ctx.restore();
   ctx.strokeStyle = 'rgba(0,0,0,0.5)';
   ctx.lineWidth = Math.max(1, s * 0.02);

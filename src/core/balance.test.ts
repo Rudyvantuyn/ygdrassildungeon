@@ -320,3 +320,42 @@ describe('flasks open a way past a weakness, at a price', { timeout: 240_000 }, 
     expect(rate(60)).toBeGreaterThanOrEqual(0.7);
   });
 });
+
+// Mead Skin and Feast Horn heal the whole party in one turn, for parties without a healer. Measured on purpose
+// (December 2026), Bastion, Berserker, Strider, Runecaller and Seeress, five meads: Blighted Elder at 8 from 47% to 82%,
+// Rootgnawer at 13 from 40% to 57%, Hafgufa at 30 (Feast Horns) from 35% to 80%. The Quick start party, with a Mender,
+// does not touch them. Five Wolfkin stay weak (3% at the Elder): healing is not all they lack.
+describe('meads give a party without a healer a chance, at a price', { timeout: 240_000 }, () => {
+  const classes = ['bastion', 'berserker', 'strider', 'runecaller', 'seeress'] as const;
+  const party = (level: number, tier: number) => {
+    const p = classes.map((c, i) => createMember(`M${i}`, c, 0));
+    for (const m of p) {
+      m.level = level;
+      m.xp = xpForLevel(level);
+      m.skills = {};
+      autoSpend(m);
+      for (const slot of ['weapon', 'armor'] as const) {
+        m[slot] = EQUIPMENT_LIST.filter((e) => e.slot === slot && !e.requires && e.tier <= tier && e.classes.includes(m.classId)).sort((a, b) => b.price - a.price)[0]?.id;
+      }
+    }
+    fitRows(p);
+    fullRestore(p);
+    return p;
+  };
+  const rate = (meads: number, fights = 60) => {
+    let wins = 0;
+    for (let seed = 1; seed <= fights; seed++) {
+      const c = new Combat(party(8, 2), ['blightedElder'], makeInventory({ sapTonic: 3, spiritDew: 1, meadSkin: meads }), new Rng(seed), { boss: true });
+      for (let r = 0; r < 100 && !c.outcome; r++) c.resolveRound(chooseCommands(c));
+      if (c.outcome === 'victory') wins++;
+    }
+    return wins / fights;
+  };
+
+  it('a few Mead Skins lift a healer-less party against the Elder, but it is not a sure thing', () => {
+    const none = rate(0);
+    const some = rate(5);
+    expect(some - none).toBeGreaterThanOrEqual(0.2);
+    expect(some).toBeLessThanOrEqual(0.92);
+  });
+});

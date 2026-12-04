@@ -22,9 +22,20 @@ export function sprite(path: string): HTMLImageElement | null {
     // Only hand the image out once it is fully decoded. Firefox could draw an image that had loaded but was not
     // decoded yet as nothing at all; the textures cut from it stayed empty (see-through walls, a smeared view).
     const done = () => {
-      if (!img.naturalWidth) return;
+      // A picture that loaded but cannot be decoded (a damaged download) counts as missing: drawing it would throw.
+      if (!img.naturalWidth || !drawable(img)) {
+        cache.set(path, null);
+        waiting.delete(path);
+        return;
+      }
       ready.add(path);
-      for (const cb of waiting.get(path) ?? []) cb();
+      for (const cb of waiting.get(path) ?? []) {
+        try {
+          cb();
+        } catch {
+          // One caller failing to draw must not stop the others.
+        }
+      }
       waiting.delete(path);
     };
     if (typeof img.decode === 'function') img.decode().then(done, done);
@@ -50,4 +61,27 @@ export function onSpriteLoad(path: string, cb: () => void): void {
   if (sprite(path)) return cb();
   if (cache.get(path) === null) return;
   waiting.set(path, [...(waiting.get(path) ?? []), cb]);
+}
+
+let probe: CanvasRenderingContext2D | null = null;
+
+/** Whether `img` can really be drawn: Chrome can report a size for an image whose data turned out broken. */
+function drawable(img: HTMLImageElement): boolean {
+  try {
+    probe ??= document.createElement('canvas').getContext('2d');
+    probe?.drawImage(img, 0, 0, 1, 1);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** drawImage that skips a picture which cannot be drawn instead of throwing (and stopping the frame). */
+export function drawSafely(ctx: CanvasRenderingContext2D, img: CanvasImageSource, ...args: number[]): boolean {
+  try {
+    (ctx.drawImage as (...a: unknown[]) => void)(img, ...args);
+    return true;
+  } catch {
+    return false;
+  }
 }

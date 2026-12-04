@@ -291,6 +291,14 @@ export const TIPS: TipDef[] = [
     ],
   },
   {
+    id: 'mead',
+    title: 'Mead for the road',
+    speaker: 'hilde',
+    pages: [
+      'No healer in your party? Take a Mead Skin, or later a Feast Horn: one turn, passed round, and everyone still standing drinks. Dearer than tonics, but nobody waits their turn.',
+    ],
+  },
+  {
     id: 'wayDown',
     title: 'The way down',
     speaker: 'sigrid',

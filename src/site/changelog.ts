@@ -12,6 +12,8 @@ export const CHANGES: ChangeDay[] = [
   {
     date: '2026-12-01',
     changes: [
+      'New: Mead Skin and Feast Horn at Hilde\'s: passed round in one turn, they heal everyone still standing. Made for parties without a healer (thanks to the five-Wolfkin run on Reddit), and dearer per HP than tonics.',
+      'Fixed: a picture that arrived damaged could still stop the game with an error while it was drawn; it is now skipped.',
       'New: the first corridor of Mossy Hollow I now ends in a chest, a few steps from the start, with something from the Rootdeep\'s past inside.',
       'New: after your first win on the first floor, Sigrid tells you where the way down lies.',
       'Changed: the anonymous progress counts now also count the first chest opened, level 2 and three fights, to see how the first minutes go. See Privacy & Terms.',

@@ -443,6 +443,18 @@ export class Combat {
           this.hitEnemy(i, t, item.amount, 'magic', item.element ?? 'fire', events, mag);
           return;
         }
+        if (item.effect === 'hpAll') {
+          events.push({ type: 'act', side: 'party', actor: i, text: `${m.name} passes round the ${item.name}.` });
+          this.inventory[cmd.item] -= 1;
+          this.itemsUsed += 1;
+          this.party.forEach((ally, t) => {
+            if (!isAlive(ally)) return;
+            const healed = healMember(ally, item.amount);
+            this.deeds[i].healed += healed;
+            events.push({ type: 'heal', target: t, amount: healed, hp: ally.hp });
+          });
+          return;
+        }
         const target = this.party[cmd.target];
         events.push({ type: 'act', side: 'party', actor: i, text: `${m.name} uses ${item.name}.` });
         // Revive items only work on the fallen; everything else only on the living.
