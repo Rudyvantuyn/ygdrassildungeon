@@ -7,7 +7,7 @@ import { COSMETIC_BY_ID, DONATIONS, PACK_BY_ID, PACKS, euros } from '../core/dat
 import '../render/roundRect';
 import { fullName } from '../core/sagas';
 import { FRAGMENTS } from '../core/data/fragments';
-import { inject } from '@vercel/analytics';
+import { countVisits } from '../net/analytics';
 import '@fontsource/pixelify-sans/latin-400.css';
 import '@fontsource/pixelify-sans/latin-700.css';
 import '@fontsource/alegreya/latin-400.css';
@@ -690,5 +690,5 @@ void (async () => {
   const root = document.getElementById('site')!;
   root.append(header(), h('main', {}, ...(PAGES[page] ?? home)()), footer());
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  if (__BUILD__ !== 'dev') inject({ mode: 'production' });
+  countVisits();
 })();

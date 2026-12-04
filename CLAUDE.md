@@ -161,7 +161,7 @@ Add new names there and keep the glossary in sync.
 - After UI changes, run the game (`npm run dev`) and check it with `node scripts/screenshots.cjs` (needs Playwright).
 - Balance changes: run the balance tests and look at the numbers on purpose; don't just loosen the bounds.
 - The live site is **www.ygdrassilgame.com** (Vercel project `ygdrassil-dungeon`, production from `main`; the apex redirects
-  to www). The website is the front door: `index/world/classes/bestiary/devlog.html` rendered by `src/site/main.ts` from the
+  to www). A move of `www` to Cloudflare Pages is prepared in `docs/cloudflare.md` (Vercel Hobby is non-commercial). The website is the front door: `index/world/classes/bestiary/devlog.html` rendered by `src/site/main.ts` from the
   game's own data plus `src/site/lore.ts` (spoiler-free lore, in line with `docs/verhaal.md`) and `src/site/devlog.ts`
   (devlog posts; itch gets a short version linking here). `src/site/changelog.ts` is the plain list of every player-visible change
   (`changelog.html`): add a line with each such change, without spoilers. The game is at `/play` (`play.html`). The site's bestiary shows only the Bogling and Briar Gnawer to

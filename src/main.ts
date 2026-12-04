@@ -1,5 +1,5 @@
 import './render/roundRect';
-import { inject } from '@vercel/analytics';
+import { countVisits } from './net/analytics';
 import { audio } from './audio/audio';
 import { watchErrors } from './net/reports';
 import { milestone } from './net/milestones';
@@ -40,7 +40,7 @@ function start(): void {
   watchErrors(() => app.reportContext());
   // Visitor counts (Vercel Web Analytics: no cookies, no personal data; only on the live site).
   // Only on our own site: itch.io counts its own visitors.
-  if (__BUILD__ !== 'dev' && !__BUILD__.endsWith('-itch')) inject({ mode: 'production' });
+  countVisits();
 
   /**
    * Scale the stage to fit any window. Small screens (phones) get their own, more compact 960×440 layout
