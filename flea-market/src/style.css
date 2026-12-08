@@ -594,6 +594,91 @@ h3 {
   .shake, .spot.pop .item, .float, .preview .sum.done { animation: none; }
 }
 
+
+.notes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.note {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: #fff3a8;
+  color: var(--ink);
+  box-shadow: 2px 2px 0 #b8a040;
+  transform: rotate(-1deg);
+}
+
+.upgrade.note-offer {
+  background: #fff3a8;
+}
+
+.stalls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.stallpick {
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: left;
+  box-shadow: 0 4px 0 #b89c78;
+}
+
+.stallpick .name {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.stallpick .text {
+  font-size: 14px;
+}
+
+.stallpick.locked {
+  background: #4a3a2a;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.records {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.unlock {
+  color: var(--good);
+  font-weight: 700;
+}
+
+.item.unknown {
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  color: #b89c78;
+  background: #3a2c1f;
+}
+
+.upgrade.unknown {
+  background: #3a2c1f;
+  color: var(--muted);
+}
+
+.over .actions {
+  width: 100%;
+  max-width: 520px;
+}
+
+.over .bell {
+  width: 100%;
+  max-width: 520px;
+}
+
 /* Phones held sideways: little height, so the shelf sits left and the crate right, everything compact. */
 @media (orientation: landscape) and (max-height: 500px) {
   .market {

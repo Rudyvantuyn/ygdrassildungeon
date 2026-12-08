@@ -75,11 +75,11 @@ function shop(state: RunState): void {
   const order = state.offers
     .map((o, i) => ({ o, i }))
     .sort((a, b) => {
-      const rank = (x: typeof a) => (x.o.kind === 'find' ? FIND_WISH.indexOf(x.o.id) : x.o.kind === 'service' ? 30 : 100 - ITEMS[x.o.id].price);
+      const rank = (x: typeof a) => (x.o.kind === 'find' ? (FIND_WISH.includes(x.o.id) ? FIND_WISH.indexOf(x.o.id) : 25) : x.o.kind === 'service' ? 30 : x.o.kind === 'note' ? 999 : 100 - ITEMS[x.o.id].price);
       return rank(a) - rank(b);
     });
   for (const { o, i } of order) {
-    if (o.kind === 'find' && state.finds.length >= MAX_FINDS) continue;
+    if (o.kind === 'note' || (o.kind === 'find' && state.finds.length >= MAX_FINDS)) continue;
     if (buyProblem(state, i)) continue;
     if (o.kind === 'service') {
       // Work on the dearest plain item.

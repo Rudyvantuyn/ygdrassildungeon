@@ -37,6 +37,10 @@ export interface SaleContext {
   salesToday: number;
   /** The haggle result for this sale (1 when not haggled). */
   haggle?: number;
+  /** What growing finds have built up (find id → count). */
+  counters?: Record<string, number>;
+  /** A one-off boost on this sale (the "SALE!" sign). */
+  boost?: number;
 }
 
 const has = (it: Item, kind: Kind) => ITEMS[it.id].kinds.includes(kind);
@@ -117,6 +121,8 @@ export interface FindDef {
   haggle?: number;
   /** Sets multiply by this instead of ×2. */
   setMult?: number;
+  /** Shown on the find: what it has built up so far. */
+  grows?: (count: number) => string;
 }
 
 export interface StallSize {
@@ -154,7 +160,58 @@ export const FINDS: FindDef[] = [
   { id: 'thermos', name: 'Early-bird thermos', text: '×2 on the first customer of the day.', rarity: 'rare', times: (_s, c) => (c.index === 0 ? 2 : 1) },
   { id: 'neatFreak', name: 'Neat freak', text: '×2 when every spot on the shelf is filled.', rarity: 'rare', times: (s) => (s.every(Boolean) ? 2 : 1) },
   { id: 'appraiser', name: "Appraiser's guide", text: 'Complete sets are worth ×3 instead of ×2.', rarity: 'rare', setMult: 3 },
+  // Finds that grow as you play.
+  { id: 'guestBook', name: 'Guest book', text: '+1 multiplier for every customer who bought since you got it.', rarity: 'uncommon', mult: (_s, c) => c.counters?.guestBook ?? 0, grows: (n) => `+${n}` },
+  { id: 'trophyShelf', name: 'Trophy shelf', text: 'Gains ×0.25 for every complete set you sell.', rarity: 'rare', times: (_s, c) => 1 + 0.25 * (c.counters?.trophyShelf ?? 0), grows: (n) => `×${1 + 0.25 * n}` },
+  { id: 'snowGlobe', name: 'Snow globe', text: '+2 multiplier for every sale of 6 or more things.', rarity: 'uncommon', mult: (_s, c) => 2 * (c.counters?.snowGlobe ?? 0), grows: (n) => `+${2 * n}` },
+  // Finds that bring coins.
+  { id: 'piggyBank', name: 'Piggy bank', text: 'At closing time, +1 coin for every 5 you have (at most +5).', rarity: 'common' },
+  { id: 'tipJar', name: 'Tip jar', text: '+1 coin for every sale worth a third of the rent or more.', rarity: 'common' },
+  { id: 'coupons', name: 'Book of coupons', text: 'The morning market costs 1 coin less on everything.', rarity: 'uncommon' },
+  { id: 'restocker', name: 'Friendly dealer', text: 'One more thing for sale at the morning market.', rarity: 'common' },
+  { id: 'noteClip', name: 'Bulldog clip', text: 'Hold 3 market notes instead of 2.', rarity: 'common' },
+  // Finds for a kind of thing.
+  { id: 'kidsCorner', name: "Kids' corner", text: '+1 multiplier for every toy.', rarity: 'common', mult: (s) => items(s).filter((it) => has(it, 'toy')).length },
+  { id: 'jukebox', name: 'Jukebox', text: 'Music sells for double.', rarity: 'uncommon', price: (it, p) => (has(it, 'music') ? p * 2 : p) },
+  { id: 'libraryStamp', name: 'Library stamp', text: '+1 multiplier for every book.', rarity: 'common', mult: (s) => items(s).filter((it) => has(it, 'book')).length },
+  { id: 'kitchenScale', name: 'Kitchen scale', text: 'Kitchen things sell for double.', rarity: 'uncommon', price: (it, p) => (has(it, 'kitchen') ? p * 2 : p) },
+  { id: 'wardrobe', name: 'Wardrobe mirror', text: 'Clothing +3 each.', rarity: 'common', price: (it, p) => (has(it, 'clothing') ? p + 3 : p) },
+  { id: 'deskFan', name: 'Rattling desk fan', text: 'Gadgets +3 each.', rarity: 'common', price: (it, p) => (has(it, 'tech') ? p + 3 : p) },
+  // Finds that bend the rules.
+  { id: 'repairCafe', name: 'Repair café flyer', text: 'Broken things match any neighbour.', rarity: 'uncommon' },
+  { id: 'oddOneOut', name: 'Odd one out', text: '+8 multiplier if no two neighbours match.', rarity: 'uncommon' },
+  { id: 'breathingRoom', name: 'Breathing room', text: '+2 multiplier for every empty spot on the shelf.', rarity: 'uncommon', mult: (s) => 2 * s.filter((x) => !x).length },
+  { id: 'bulkDeal', name: 'Bulk deal', text: '+1 multiplier for every thing on the shelf.', rarity: 'common', mult: (s) => items(s).length },
+  { id: 'cornerProps', name: 'Corner props', text: 'Things in the four corners of the shelf +4 each.', rarity: 'common', price: (it, p, s, c) => (isCorner(s.indexOf(it), s.length, c.cols) ? p + 4 : p) },
+  // Finds for special things.
+  { id: 'polishCloth', name: 'Polishing cloth', text: 'Polished things +6 instead of +3.', rarity: 'common', price: (it, p) => (it.ed === 'polished' ? p + 3 : p) },
+  { id: 'autographBook', name: 'Autograph book', text: 'Signed things +4 multiplier instead of +2.', rarity: 'uncommon', mult: (s) => 2 * items(s).filter((it) => it.ed === 'signed').length },
+  { id: 'goldLeaf', name: 'Gold leaf', text: 'Gilded things ×2 instead of ×1.5.', rarity: 'rare' },
 ];
+
+function isCorner(i: number, len: number, cols: number): boolean {
+  return i === 0 || i === cols - 1 || i === len - cols || i === len - 1;
+}
+
+// ── Market notes (used once) ──────────────────────────────────────────────────
+
+export interface NoteDef {
+  id: string;
+  name: string;
+  text: string;
+  cost: number;
+}
+
+export const NOTES: NoteDef[] = [
+  { id: 'advert', name: 'Newspaper advert', text: 'One more customer today.', cost: 3 },
+  { id: 'saleSign', name: '"SALE!" sign', text: 'The next sale counts double.', cost: 4 },
+  { id: 'luckyDip', name: 'Lucky dip', text: 'Three more things into your crate.', cost: 2 },
+  { id: 'sweetTalk', name: 'Sweet talk', text: 'Your next haggle is a sure deal.', cost: 3 },
+  { id: 'secondLook', name: 'Second look', text: 'Two more rummages today.', cost: 2 },
+  { id: 'polishRag', name: 'Polish rag', text: 'Polish two plain things in your crate.', cost: 3 },
+];
+
+export const NOTE_BY_ID: Record<string, NoteDef> = Object.fromEntries(NOTES.map((n) => [n.id, n]));
 
 export const FIND_BY_ID: Record<string, FindDef> = Object.fromEntries(FINDS.map((u) => [u.id, u]));
 
@@ -241,17 +298,22 @@ export function scoreShelf(shelf: Shelf, ctx: SaleContext): SaleResult {
   let mult = 1;
   const pairs: [number, number][] = [];
   const pairWorth = 1 + finds.reduce((n, f) => n + (f.pairBonus ?? 0), 0);
+  const wild = ctx.finds.includes('repairCafe');
   shelf.forEach((a, i) => {
     if (!a) return;
     const right = (i + 1) % ctx.cols !== 0 ? i + 1 : -1;
     for (const j of [right, i + ctx.cols]) {
       const b = j >= 0 ? shelf[j] : null;
-      if (b && shared(a, b).length) pairs.push([i, j]);
+      if (b && (shared(a, b).length || (wild && (has(a, 'broken') || has(b, 'broken'))))) pairs.push([i, j]);
     }
   });
   if (pairs.length) {
     mult += pairs.length * pairWorth;
     lines.push({ text: `${pairs.length} matching neighbour${pairs.length === 1 ? '' : 's'}`, effect: `+${pairs.length * pairWorth}` });
+  }
+  if (ctx.finds.includes('oddOneOut') && !pairs.length && items(shelf).length > 1) {
+    mult += 8;
+    lines.push({ text: 'Odd one out', effect: '+8' });
   }
   const signed = items(shelf).filter((it) => it.ed === 'signed').length;
   if (signed) {
@@ -280,10 +342,11 @@ export function scoreShelf(shelf: Shelf, ctx: SaleContext): SaleResult {
     mult *= setMult;
     lines.push({ text: SETS[s].name, effect: `×${setMult}` });
   }
+  const gild = ctx.finds.includes('goldLeaf') ? 2 : 1.5;
   for (const it of items(shelf)) {
     if (it.ed === 'gilded') {
-      mult *= 1.5;
-      lines.push({ text: `Gilded ${ITEMS[it.id].name.toLowerCase()}`, effect: '×1.5' });
+      mult *= gild;
+      lines.push({ text: `Gilded ${ITEMS[it.id].name.toLowerCase()}`, effect: `×${gild}` });
     }
   }
   for (const f of finds) {
@@ -292,6 +355,10 @@ export function scoreShelf(shelf: Shelf, ctx: SaleContext): SaleResult {
       mult *= t;
       lines.push({ text: f.name, effect: `×${t}` });
     }
+  }
+  if (ctx.boost && ctx.boost !== 1) {
+    mult *= ctx.boost;
+    lines.push({ text: '"SALE!" sign', effect: `×${ctx.boost}` });
   }
   if (ctx.haggle && ctx.haggle !== 1) {
     mult *= ctx.haggle;

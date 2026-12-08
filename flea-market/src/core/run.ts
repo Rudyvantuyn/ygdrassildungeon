@@ -10,6 +10,8 @@ import {
   FIND_BY_ID,
   FIND_COST,
   MAX_FINDS,
+  NOTES,
+  NOTE_BY_ID,
   SPECIALS,
   SPECIAL_BY_ID,
   SPECIAL_DAYS,
@@ -23,13 +25,54 @@ import {
 } from './rules';
 
 export const DAYS = 12;
+/** After day 12 the run may go on without end; the rent grows by this much each day. */
+export const ENDLESS_GROWTH = 1.45;
+
+/** The stalls a run can start with: their own stock and a find to begin with. More are unlocked by playing. */
+export interface StallDef {
+  id: string;
+  name: string;
+  text: string;
+  stock: string[];
+  finds: string[];
+  /** How to unlock it (shown while locked). */
+  unlock?: string;
+}
+
+export const STALLS: StallDef[] = [
+  { id: 'mixed', name: 'Odds and ends', text: 'A bit of everything. The classic start.', stock: STARTING_STOCK, finds: [] },
+  {
+    id: 'granny',
+    name: "Granny's attic",
+    text: 'Old things and a lace tablecloth that loves them.',
+    stock: ['teacup', 'teacup', 'postcards', 'postcards', 'hat', 'teddy', 'cookbook', 'cookbook', 'scarf', 'spoons', 'mug', 'paperback'],
+    finds: ['tablecloth'],
+    unlock: 'Reach day 5.',
+  },
+  {
+    id: 'toyswap',
+    name: 'Toy swap',
+    text: "Toys galore and a kids' corner.",
+    stock: ['teddy', 'teddy', 'marbles', 'marbles', 'buildingBlocks', 'buildingBlocks', 'ragDoll', 'jigsaw', 'jigsaw', 'sneakers', 'paperback', 'cassette'],
+    finds: ['kidsCorner'],
+    unlock: 'Sell a complete set.',
+  },
+  {
+    id: 'junk',
+    name: 'Junk and gadgets',
+    text: 'Broken gadgets and a pot of glue.',
+    stock: ['cables', 'cables', 'radio', 'radio', 'calculator', 'calculator', 'cassette', 'cassette', 'umbrella', 'jigsaw', 'mug', 'mug'],
+    finds: ['glue'],
+    unlock: 'Reach day 9.',
+  },
+];
 /** Rent due at closing time, day 1 to 12, before a special day's change. Tuned with the bot in run.test.ts. */
-export const RENT = [35, 70, 120, 190, 290, 420, 600, 840, 1150, 1550, 2100, 2800];
+export const RENT = [25, 70, 120, 190, 290, 420, 600, 840, 1150, 1550, 2100, 2800];
 
 export type HaggleOutcome = 'deal' | 'noDeal' | 'walked';
 
 export interface Offer {
-  kind: 'item' | 'find' | 'service';
+  kind: 'item' | 'find' | 'service' | 'note';
   id: string;
   ed?: Edition;
   cost: number;
@@ -54,6 +97,21 @@ export interface RunState {
   rummagesLeft: number;
   coins: number;
   finds: string[];
+  /** What growing finds have built up. */
+  counters: Record<string, number>;
+  /** Market notes held, to use once. */
+  notes: string[];
+  /** The next sale counts this much more ("SALE!" sign). */
+  boost: number;
+  /** The next haggle cannot fail (sweet talk). */
+  sureDeal: boolean;
+  /** Going on past day 12. */
+  endless: boolean;
+  stall: string;
+  /** Complete sets sold this run (for unlocks). */
+  setsSold: number;
+  /** Every find this run has had, sold ones too (for the collection). */
+  everFinds: string[];
   special?: string;
   /** The haggle result for the current customer (once per customer). */
   haggle: number | null;
@@ -83,7 +141,8 @@ function makeItem(state: RunState, id: string, ed?: Edition): Item {
   return ed ? { id, uid: state.nextUid++, ed } : { id, uid: state.nextUid++ };
 }
 
-export function newRun(seed: number): RunState {
+export function newRun(seed: number, stallId = 'mixed'): RunState {
+  const stall = STALLS.find((st) => st.id === stallId) ?? STALLS[0];
   const state: RunState = {
     seed,
     rng: seed,
@@ -100,20 +159,28 @@ export function newRun(seed: number): RunState {
     takings: 0,
     rummagesLeft: 0,
     coins: 0,
-    finds: [],
+    finds: [...stall.finds],
+    counters: {},
+    notes: [],
+    boost: 1,
+    sureDeal: false,
+    endless: false,
+    stall: stall.id,
+    setsSold: 0,
+    everFinds: [...stall.finds],
     haggle: null,
     offers: [],
     bestSale: 0,
     totalTakings: 0,
     won: false,
   };
-  state.stock = STARTING_STOCK.map((id) => makeItem(state, id));
+  state.stock = stall.stock.map((id) => makeItem(state, id));
   startDay(state);
   return state;
 }
 
 export function rentToday(state: RunState): number {
-  const base = RENT[Math.min(state.day, DAYS) - 1];
+  const base = state.day <= DAYS ? RENT[state.day - 1] : Math.round(RENT[DAYS - 1] * ENDLESS_GROWTH ** (state.day - DAYS));
   return Math.round(base * (state.special ? (SPECIAL_BY_ID[state.special]?.rent ?? 1) : 1));
 }
 
@@ -126,7 +193,8 @@ export function startDay(state: RunState): void {
   state.phase = 'market';
   // The first special (day 3) is never the bank holiday: a heavier rent that early ends too many runs.
   const specials = SPECIALS.filter((sp) => state.day > 3 || !sp.rent);
-  state.special = SPECIAL_DAYS.includes(state.day) ? specials[Math.floor(next(state) * specials.length)].id : undefined;
+  const isSpecial = SPECIAL_DAYS.includes(state.day) || (state.day > DAYS && state.day % 3 === 0);
+  state.special = isSpecial ? specials[Math.floor(next(state) * specials.length)].id : undefined;
   const sz = size(state);
   state.pile = shuffle(state, state.stock);
   state.crate = [];
@@ -135,6 +203,8 @@ export function startDay(state: RunState): void {
   state.served = 0;
   state.salesToday = 0;
   state.haggle = null;
+  state.boost = 1;
+  state.sureDeal = false;
   state.rummagesLeft = sz.rummages;
   const pool = CUSTOMERS.filter((c) => c.fromDay <= state.day && (state.day === 1 || c.id !== 'browser'));
   state.customers = Array.from({ length: sz.customers }, () => pool[Math.floor(next(state) * pool.length)].id);
@@ -193,6 +263,8 @@ export function preview(state: RunState): SaleResult {
     customers: state.customers.length,
     salesToday: state.salesToday,
     haggle: state.haggle ?? 1,
+    counters: state.counters,
+    boost: state.boost,
   });
 }
 
@@ -220,8 +292,19 @@ export function sell(state: RunState): SaleResult | null {
   state.takings += sale.total;
   state.totalTakings += sale.total;
   state.bestSale = Math.max(state.bestSale, sale.total);
+  const count = state.shelf.filter(Boolean).length;
   state.shelf = state.shelf.map(() => null);
   state.salesToday += 1;
+  state.boost = 1;
+  state.setsSold += sale.sets.length;
+  // Growing finds remember what happened.
+  const grow = (id: string, by: number) => {
+    if (by && state.finds.includes(id)) state.counters[id] = (state.counters[id] ?? 0) + by;
+  };
+  grow('guestBook', 1);
+  grow('trophyShelf', sale.sets.length);
+  grow('snowGlobe', count >= 6 ? 1 : 0);
+  if (state.finds.includes('tipJar') && sale.total >= rentToday(state) / 3) state.coins += 1;
   nextCustomer(state);
   return sale;
 }
@@ -241,7 +324,8 @@ export function haggleProblem(state: RunState): string | null {
 export function haggle(state: RunState): HaggleOutcome | null {
   if (haggleProblem(state)) return null;
   const roll = next(state);
-  const deal = dealChance(state.finds, currentCustomer(state));
+  const deal = state.sureDeal ? 1 : dealChance(state.finds, currentCustomer(state));
+  state.sureDeal = false;
   if (roll < deal) {
     state.haggle = 1.5;
     return 'deal';
@@ -265,7 +349,8 @@ function closeDay(state: RunState): void {
     return;
   }
   state.coins += wage(state);
-  if (state.day >= DAYS) {
+  if (state.finds.includes('piggyBank')) state.coins += Math.min(5, Math.floor(state.coins / 5));
+  if (state.day >= DAYS && !state.endless) {
     state.phase = 'over';
     state.won = true;
     return;
@@ -285,7 +370,8 @@ const SERVICES: { id: Edition; cost: number }[] = [
 export function rollOffers(state: RunState): Offer[] {
   const offers: Offer[] = [];
   const bag = ITEM_LIST.flatMap((d) => Array(RARITY_WEIGHT[d.rarity]).fill(d.id) as string[]);
-  while (offers.length < 4) {
+  const itemCount = 4 + (state.finds.includes('restocker') ? 1 : 0);
+  while (offers.length < itemCount) {
     const id = bag[Math.floor(next(state) * bag.length)];
     if (offers.some((o) => o.id === id)) continue;
     const r = next(state);
@@ -300,6 +386,8 @@ export function rollOffers(state: RunState): Offer[] {
   }
   const svc = SERVICES[Math.floor(next(state) * SERVICES.length)];
   offers.push({ kind: 'service', id: svc.id, cost: svc.cost });
+  for (const n of shuffle(state, NOTES).slice(0, 2)) offers.push({ kind: 'note', id: n.id, cost: n.cost });
+  if (state.finds.includes('coupons')) for (const o of offers) o.cost = Math.max(1, o.cost - 1);
   return offers;
 }
 
@@ -309,7 +397,12 @@ export function buyProblem(state: RunState, index: number): string | null {
   if (o.sold) return 'Already bought.';
   if (state.coins < o.cost) return `You need ${o.cost} coins.`;
   if (o.kind === 'find' && state.finds.length >= MAX_FINDS) return `Your stall holds ${MAX_FINDS} finds: sell one first.`;
+  if (o.kind === 'note' && state.notes.length >= noteSlots(state)) return `You can hold ${noteSlots(state)} notes.`;
   return null;
+}
+
+export function noteSlots(state: RunState): number {
+  return state.finds.includes('noteClip') ? 3 : 2;
 }
 
 /** Buys offer `index`. A service needs the stock item to work on (`stockIndex`). */
@@ -321,7 +414,11 @@ export function buy(state: RunState, index: number, stockIndex?: number): boolea
     if (!it || it.ed) return false;
     it.ed = o.id as Edition;
   } else if (o.kind === 'item') state.stock.push(makeItem(state, o.id, o.ed));
-  else state.finds.push(o.id);
+  else if (o.kind === 'note') state.notes.push(o.id);
+  else {
+    state.finds.push(o.id);
+    if (!state.everFinds.includes(o.id)) state.everFinds.push(o.id);
+  }
   state.coins -= o.cost;
   o.sold = true;
   return true;
@@ -341,6 +438,50 @@ export function sellOff(state: RunState, stockIndex: number): boolean {
   if (state.phase !== 'morning' || stockIndex < 0 || stockIndex >= state.stock.length || state.stock.length <= 8) return false;
   state.stock.splice(stockIndex, 1);
   state.coins += 1;
+  return true;
+}
+
+/** Uses market note `index` during the market. Returns what happened, or null. */
+export function useNote(state: RunState, index: number): string | null {
+  const id = state.notes[index];
+  if (state.phase !== 'market' || !id) return null;
+  const pool = CUSTOMERS.filter((c) => c.fromDay <= state.day && (state.day === 1 || c.id !== 'browser'));
+  switch (id) {
+    case 'advert':
+      state.customers.push(pool[Math.floor(next(state) * pool.length)].id);
+      break;
+    case 'saleSign':
+      state.boost = 2;
+      break;
+    case 'luckyDip':
+      for (let k = 0; k < 3 && state.pile.length; k++) state.crate.push(state.pile.pop()!);
+      break;
+    case 'sweetTalk':
+      if (state.haggle !== null) return null;
+      state.sureDeal = true;
+      break;
+    case 'secondLook':
+      state.rummagesLeft += 2;
+      break;
+    case 'polishRag': {
+      const plain = state.crate.filter((it) => !it.ed).slice(0, 2);
+      if (!plain.length) return null;
+      for (const it of plain) it.ed = 'polished';
+      break;
+    }
+    default:
+      return null;
+  }
+  state.notes.splice(index, 1);
+  return NOTE_BY_ID[id].name;
+}
+
+/** After winning: carry on past day 12 while the rent can be paid. */
+export function goEndless(state: RunState): boolean {
+  if (state.phase !== 'over' || !state.won || state.endless) return false;
+  state.endless = true;
+  state.phase = 'morning';
+  state.offers = rollOffers(state);
   return true;
 }
 

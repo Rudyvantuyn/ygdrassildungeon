@@ -6,10 +6,16 @@ import '@fontsource/pixelify-sans/latin-400.css';
 import '@fontsource/pixelify-sans/latin-700.css';
 import './style.css';
 import { ITEMS, KIND_NAMES, SETS, type Kind } from './core/items';
-import { CUSTOMER_BY_ID, EDITIONS, FIND_BY_ID, FIND_COST, MAX_FINDS, SPECIAL_BY_ID, dealChance, type Item, type SaleResult } from './core/rules';
+import { CUSTOMER_BY_ID, EDITIONS, FINDS, FIND_BY_ID, FIND_COST, MAX_FINDS, NOTE_BY_ID, SPECIAL_BY_ID, dealChance, type Item, type SaleResult } from './core/rules';
+import { ITEM_LIST } from './core/items';
+import { cleanProfile, discover, recordRun, type Profile } from './core/profile';
 import {
   DAYS,
+  STALLS,
   buy,
+  goEndless,
+  noteSlots,
+  useNote,
   buyProblem,
   currentCustomer,
   haggle,
@@ -34,9 +40,31 @@ import { flyCanvas } from './ui/fly';
 import { sound } from './ui/sound';
 
 const app = document.getElementById('app')!;
-const BEST_KEY = 'flea-best';
+const PROFILE_KEY = 'flea-profile';
 
+function loadProfile(): Profile {
+  try {
+    return cleanProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null'));
+  } catch {
+    return cleanProfile(null);
+  }
+}
+
+function saveProfile(): void {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // no storage: the profile lasts as long as the page
+  }
+}
+
+const profile = loadProfile();
 let state: RunState = newRun(Date.now() >>> 0);
+/** Which screen: the start (stall choice), the collection, or the run itself. */
+let screen: 'start' | 'collection' | 'run' = profile.runs ? 'start' : 'run';
+/** The run's result has been recorded in the profile. */
+let recorded = false;
+let unlockedNow: string[] = [];
 /** The crate item picked up (index), or the shelf item picked up (spot + 100). */
 let held: number | null = null;
 let rummaging = false;
@@ -72,20 +100,23 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, skip ? 0 : ms));
 
-function best(): number {
-  try {
-    return Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
-  } catch {
-    return 0;
-  }
+/** A run that ended: record it once (records, collection, unlocks). */
+function finishRun(): void {
+  if (recorded) return;
+  recorded = true;
+  unlockedNow = recordRun(profile, state);
+  saveProfile();
 }
 
-function saveBest(n: number): void {
-  try {
-    if (n > best()) localStorage.setItem(BEST_KEY, String(n));
-  } catch {
-    // no storage
-  }
+function startRun(stallId: string): void {
+  state = newRun(Date.now() >>> 0, stallId);
+  held = null;
+  flySays = '';
+  announced = 0;
+  recorded = false;
+  unlockedNow = [];
+  screen = 'run';
+  render();
 }
 
 /** One item as a tile: colour bands per kind, name, price, set and edition. (Photos come later.) */
@@ -108,6 +139,8 @@ function itemTile(it: Item | { id: string; ed?: Item['ed'] }): HTMLElement {
 
 function flyLine(): string {
   if (flySays) return flySays;
+  const problem = sellProblem(state);
+  if (problem && state.shelf.some(Boolean)) return problem;
   const placed = state.shelf.filter(Boolean).length;
   if (state.day === 1 && state.served === 0 && placed === 0) return 'Morning, boss! Tap something in the crate, then a spot on the shelf.';
   if (state.day === 1 && state.served === 0 && placed === 1) return 'Same kind side by side sells better. Look at the coloured bands!';
@@ -119,6 +152,8 @@ function flyLine(): string {
 
 function render(): void {
   app.replaceChildren();
+  if (screen === 'start') return renderStart();
+  if (screen === 'collection') return renderCollection();
   if (state.phase === 'over') return renderOver();
   if (state.phase === 'morning') return renderMorning();
   renderMarket();
@@ -129,7 +164,7 @@ function topBar(): HTMLElement {
   const logo = el('div', 'logo');
   logo.append(flyCanvas(2, 'fly small'), el('span', '', 'Flea Market'));
   const stats = el('div', 'stats');
-  stats.append(el('span', '', `Day ${state.day}/${DAYS}`), el('span', 'coins', `${state.coins} coins`));
+  stats.append(el('span', '', state.day > DAYS ? `Day ${state.day} (endless)` : `Day ${state.day}/${DAYS}`), el('span', 'coins', `${state.coins} coins`));
   const mute = el('button', 'mute', sound.muted ? 'Sound off' : 'Sound on');
   mute.addEventListener('click', () => {
     sound.toggle();
@@ -154,7 +189,8 @@ function findsRow(): HTMLElement {
   for (let i = 0; i < MAX_FINDS; i++) {
     const id = state.finds[i];
     const f = id ? FIND_BY_ID[id] : null;
-    const chip = el('div', `find${f ? ` r-${f.rarity}` : ' empty'}`, f ? f.name : '');
+    const grown = f?.grows ? ` ${f.grows(state.counters[f.id] ?? 0)}` : '';
+    const chip = el('div', `find${f ? ` r-${f.rarity}` : ' empty'}`, f ? `${f.name}${grown}` : '');
     if (f) chip.title = f.text;
     row.append(chip);
   }
@@ -168,6 +204,28 @@ function renderMarket(): void {
   const root = el('div', 'market');
   root.append(topBar(), rentBar());
   if (state.finds.length) root.append(findsRow());
+  if (state.notes.length) {
+    const notes = el('div', 'notes');
+    state.notes.forEach((id, i) => {
+      const n = NOTE_BY_ID[id];
+      const b = el('button', 'note', `${n.name}`);
+      b.title = n.text;
+      b.addEventListener('click', () => {
+        if (animating) return;
+        const used = useNote(state, i);
+        if (used) {
+          sound.deal();
+          flySays = `${used}: ${n.text}`;
+        } else {
+          sound.nope();
+          flySays = `Not now: ${n.text.toLowerCase()}`;
+        }
+        render();
+      });
+      notes.append(b);
+    });
+    root.append(notes);
+  }
 
   const cust = CUSTOMER_BY_ID[currentCustomer(state)];
   const c = el('div', 'customer');
@@ -312,7 +370,7 @@ async function doHaggle(): Promise<void> {
     sound.walk();
     flySays = `Oh no, the ${who.toLowerCase()} walked off! The things are back in your crate.`;
   }
-  if (state.phase === 'over') saveBest(state.totalTakings);
+  if (state.phase === 'over') finishRun();
   render();
 }
 
@@ -385,7 +443,7 @@ async function doSell(): Promise<void> {
           : sale.total >= 100
             ? `Ka-ching! ${sale.total}!`
             : `Sold for ${sale.total}.`;
-  if (state.phase === 'over') saveBest(state.totalTakings);
+  if (state.phase === 'over') finishRun();
   render();
 }
 
@@ -412,6 +470,11 @@ function renderMorning(): void {
       const t = el('div', `upgrade r-${f.rarity}`);
       t.append(el('div', 'name', f.name), el('div', 'text', f.text), el('div', 'rarity', f.rarity));
       b.append(t);
+    } else if (o.kind === 'note') {
+      const n = NOTE_BY_ID[o.id];
+      const t = el('div', 'upgrade note-offer');
+      t.append(el('div', 'name', n.name), el('div', 'text', n.text), el('div', 'rarity', 'Market note: use once'));
+      b.append(t);
     } else {
       const t = el('div', 'upgrade service');
       const ed = EDITIONS[o.id as keyof typeof EDITIONS];
@@ -420,7 +483,7 @@ function renderMorning(): void {
     }
     const problem = buyProblem(state, i);
     b.append(el('div', 'cost', o.sold ? 'Bought' : `${o.cost} coins`));
-    b.disabled = !!o.sold || (!!problem && !problem.startsWith('Your stall'));
+    b.disabled = !!o.sold || (!!problem && !problem.startsWith('Your stall') && !problem.startsWith('You can hold'));
     if (problem) b.title = problem;
     b.addEventListener('click', () => {
       if (problem) {
@@ -433,6 +496,8 @@ function renderMorning(): void {
         return render();
       }
       buy(state, i);
+      discover(profile, state);
+      saveProfile();
       sound.buy();
       render();
     });
@@ -440,11 +505,13 @@ function renderMorning(): void {
   });
   root.append(offers);
 
+  if (state.notes.length) root.append(el('div', 'hint', `Notes in your pocket (${state.notes.length}/${noteSlots(state)}): ${state.notes.map((id) => NOTE_BY_ID[id].name).join(', ')}. Use them at the market.`));
   root.append(el('h3', '', `Your stall (${state.finds.length}/${MAX_FINDS} finds)`));
   const owned = el('div', 'owned');
   state.finds.forEach((id, i) => {
     const f = FIND_BY_ID[id];
-    const chip = el('button', `find r-${f.rarity}`, `${f.name} · sell for ${Math.floor(FIND_COST[f.rarity] / 2)}`);
+    const grown = f.grows ? ` ${f.grows(state.counters[f.id] ?? 0)}` : '';
+    const chip = el('button', `find r-${f.rarity}`, `${f.name}${grown} · sell for ${Math.floor(FIND_COST[f.rarity] / 2)}`);
     chip.title = f.text;
     chip.addEventListener('click', () => {
       sellFind(state, i);
@@ -496,22 +563,89 @@ function renderMorning(): void {
 }
 
 function renderOver(): void {
+  finishRun();
   const root = el('div', 'over');
   root.append(flyCanvas(6, 'fly big'));
-  root.append(el('h1', '', state.won ? 'Twelve days, and the stall still stands!' : `Closed on day ${state.day}`));
+  const title = state.won && !state.endless ? 'Twelve days, and the stall still stands!' : state.endless ? `Day ${state.day}: the rent finally won` : `Closed on day ${state.day}`;
+  root.append(el('h1', '', title));
   root.append(
-    el('p', '', state.won ? 'The whole market talks about your stall.' : `The rent was ${rentToday(state)} and the takings ${state.takings}. The fly packs up the crate.`),
-    el('p', '', `All takings: ${state.totalTakings} · Best sale: ${state.bestSale} · Your best run: ${Math.max(best(), state.totalTakings)}`),
+    el('p', '', state.won && !state.endless ? 'The whole market talks about your stall. Keep going, and see how far you get?' : `The rent was ${rentToday(state)} and the takings ${state.takings}. The fly packs up the crate.`),
+    el('p', '', `All takings: ${state.totalTakings} · Best sale: ${state.bestSale}`),
+    el('p', 'records', `Your records: best day ${profile.bestDay} · best sale ${profile.bestSale} · ${profile.wins} win${profile.wins === 1 ? '' : 's'} in ${profile.runs} run${profile.runs === 1 ? '' : 's'}`),
   );
-  const again = el('button', 'bell', 'Another day, another market');
-  again.addEventListener('click', () => {
-    state = newRun(Date.now() >>> 0);
-    held = null;
-    flySays = '';
-    announced = 0;
+  for (const id of unlockedNow) {
+    const st = STALLS.find((x) => x.id === id)!;
+    root.append(el('p', 'unlock', `New stall unlocked: ${st.name}! ${st.text}`));
+  }
+  if (state.won && !state.endless) {
+    const on = el('button', 'bell', 'Keep going: endless market');
+    on.addEventListener('click', () => {
+      goEndless(state);
+      render();
+    });
+    root.append(on);
+  }
+  const again = el('button', state.won && !state.endless ? 'rummage' : 'bell', 'Another run, same stall');
+  again.addEventListener('click', () => startRun(state.stall));
+  const choose = el('button', 'rummage', 'Choose a stall');
+  choose.addEventListener('click', () => {
+    screen = 'start';
     render();
   });
-  root.append(again);
+  const row = el('div', 'actions');
+  row.append(again, choose);
+  root.append(row);
+  app.append(root);
+}
+
+function renderStart(): void {
+  const root = el('div', 'over start');
+  root.append(flyCanvas(7, 'fly big'), el('h1', '', 'Flea Market'), el('p', '', 'Twelve days. Rising rent. One stall full of odds and ends.'));
+  if (profile.runs) root.append(el('p', 'records', `Best day ${profile.bestDay} · best sale ${profile.bestSale} · ${profile.wins} win${profile.wins === 1 ? '' : 's'} in ${profile.runs} run${profile.runs === 1 ? '' : 's'}`));
+  root.append(el('h2', '', 'Choose your stall'));
+  const list = el('div', 'stalls');
+  for (const st of STALLS) {
+    const open = profile.stalls.includes(st.id);
+    const b = el('button', `stallpick${open ? '' : ' locked'}`);
+    b.append(el('div', 'name', open ? st.name : 'Locked'), el('div', 'text', open ? st.text : st.unlock ?? ''));
+    b.disabled = !open;
+    b.addEventListener('click', () => startRun(st.id));
+    list.append(b);
+  }
+  root.append(list);
+  const col = el('button', 'rummage', `Collection (${profile.items.length}/${ITEM_LIST.length} things, ${profile.finds.length}/${FINDS.length} finds)`);
+  col.addEventListener('click', () => {
+    screen = 'collection';
+    render();
+  });
+  root.append(col);
+  app.append(root);
+}
+
+function renderCollection(): void {
+  const root = el('div', 'morning collection');
+  const back = el('button', 'rummage', 'Back');
+  back.addEventListener('click', () => {
+    screen = 'start';
+    render();
+  });
+  root.append(el('h2', '', `Things (${profile.items.length}/${ITEM_LIST.length})`));
+  const things = el('div', 'stock');
+  for (const d of ITEM_LIST) {
+    const known = profile.items.includes(d.id);
+    const slot = el('div', 'slot');
+    slot.append(known ? itemTile({ id: d.id }) : el('div', 'item unknown', '?'));
+    things.append(slot);
+  }
+  root.append(things, el('h2', '', `Finds (${profile.finds.length}/${FINDS.length})`));
+  const finds = el('div', 'offers');
+  for (const f of FINDS) {
+    const known = profile.finds.includes(f.id);
+    const t = el('div', `upgrade${known ? ` r-${f.rarity}` : ' unknown'}`);
+    t.append(el('div', 'name', known ? f.name : '???'), el('div', 'text', known ? f.text : `A ${f.rarity} find you have not had yet.`));
+    finds.append(t);
+  }
+  root.append(finds, back);
   app.append(root);
 }
 

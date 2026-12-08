@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { botRun } from './bot';
 import { ITEMS, SETS } from './items';
 import { CUSTOMERS, FINDS, MAX_FINDS, SPECIALS, scoreShelf, type Item, type SaleContext, type Shelf } from './rules';
-import { buy, haggle, newRun, nextDay, place, rummage, sell, sellFind, sellProblem, unplace } from './run';
+import { STALLS, buy, goEndless, haggle, newRun, nextDay, place, rentToday, rummage, sell, sellFind, sellProblem, unplace, useNote } from './run';
+import { cleanProfile, emptyProfile, recordRun } from './profile';
 
 let uid = 1;
 const it_ = (id: string, ed?: Item['ed']): Item => ({ id, uid: uid++, ed });
@@ -115,6 +116,65 @@ describe('a day at the market', () => {
     expect(buy(m, 3)).toBe(true);
     expect(nextDay(m)).toBe(true);
     expect(m.day).toBe(2);
+  });
+});
+
+describe('the deeper layers', () => {
+  it('lets growing finds build up, and the tip jar and piggy bank bring coins', () => {
+    const s = newRun(4);
+    s.finds = ['guestBook', 'tipJar'];
+    place(s, 0, 0);
+    sell(s);
+    expect(s.counters.guestBook).toBe(1);
+    place(s, 0, 0);
+    expect(scoreShelf(s.shelf, ctx({ finds: ['guestBook'], counters: s.counters })).lines.some((l) => l.text === 'Guest book')).toBe(true);
+  });
+
+  it('uses market notes once: an advert brings a customer, a sign doubles a sale, sweet talk makes a sure deal', () => {
+    const s = newRun(8);
+    s.notes = ['advert', 'saleSign', 'sweetTalk', 'luckyDip'];
+    const customers = s.customers.length;
+    expect(useNote(s, 0)).toBe('Newspaper advert');
+    expect(s.customers.length).toBe(customers + 1);
+    place(s, 0, 0);
+    const plain = scoreShelf(s.shelf, ctx({ customer: s.customers[0] })).total;
+    useNote(s, 0);
+    expect(scoreShelf(s.shelf, ctx({ customer: s.customers[0], boost: s.boost })).total).toBe(plain * 2);
+    useNote(s, 0);
+    expect(haggle(s)).toBe('deal');
+    const crate = s.crate.length;
+    useNote(s, 0);
+    expect(s.crate.length).toBe(crate + 3);
+    expect(s.notes).toEqual([]);
+  });
+
+  it('starts other stalls with their own stock and find, and goes on past day 12 with rising rent', () => {
+    for (const st of STALLS) {
+      const s = newRun(1, st.id);
+      expect(s.stall).toBe(st.id);
+      expect(s.finds).toEqual(st.finds);
+    }
+    const s = newRun(5);
+    s.phase = 'over';
+    s.won = true;
+    s.day = 12;
+    expect(goEndless(s)).toBe(true);
+    nextDay(s);
+    expect(s.day).toBe(13);
+    expect(rentToday(s)).toBeGreaterThan(2800);
+  });
+
+  it('keeps a profile across runs and unlocks stalls', () => {
+    const p = emptyProfile();
+    const s = newRun(3);
+    s.day = 6;
+    s.setsSold = 1;
+    s.phase = 'over';
+    const unlocked = recordRun(p, s);
+    expect(unlocked.sort()).toEqual(['granny', 'toyswap']);
+    expect(p.items.length).toBeGreaterThan(5);
+    expect(cleanProfile(JSON.parse(JSON.stringify(p)))).toEqual(p);
+    expect(cleanProfile({ runs: 'x', stalls: ['nope'] }).stalls).toEqual(['mixed']);
   });
 });
 
