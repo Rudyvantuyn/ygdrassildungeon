@@ -367,6 +367,233 @@ h3 {
   }
 }
 
+
+.mute,
+.small {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #4a3a2a;
+}
+
+.small.on {
+  background: #8a3a3a;
+}
+
+.rentbar {
+  position: relative;
+  height: 26px;
+  background: #1c140d;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.rentbar .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #b8762a, var(--accent));
+  transition: width 0.4s;
+}
+
+.rentbar.paid .fill {
+  background: linear-gradient(90deg, #4f8a3a, var(--good));
+}
+
+.rentbar .label {
+  position: relative;
+  text-align: center;
+  line-height: 26px;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 #000;
+}
+
+.finds,
+.owned {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.find {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #e8d6f0;
+  color: var(--ink);
+}
+
+.find.empty {
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  min-width: 46px;
+  min-height: 22px;
+}
+
+.find.r-uncommon,
+.upgrade.r-uncommon {
+  background: #cfe3ff;
+}
+
+.find.r-rare,
+.upgrade.r-rare {
+  background: #ffd98a;
+}
+
+.upgrade .rarity {
+  font-size: 11px;
+  opacity: 0.6;
+  text-transform: capitalize;
+}
+
+.upgrade.service {
+  background: #d6f0d8;
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.customer .today {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: #8a3a3a;
+  font-weight: 700;
+}
+
+.haggle {
+  flex: 0 0 26%;
+  padding: 14px 6px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  background: #3a5a7a;
+  box-shadow: 0 4px 0 #1f3247;
+}
+
+.haggle:disabled {
+  opacity: 0.6;
+}
+
+.rummage {
+  flex: 0 0 26%;
+  font-size: 15px;
+}
+
+.item .edition {
+  position: absolute;
+  top: 12px;
+  right: 3px;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #2a1f16;
+  color: var(--paper);
+}
+
+.item.ed-polished {
+  background: linear-gradient(135deg, #fff8e8 0%, var(--paper) 40%, #fffdf6 55%, var(--paper) 70%);
+}
+
+.item.ed-signed .edition {
+  background: #3a5a7a;
+}
+
+.item.ed-gilded {
+  background: linear-gradient(135deg, #ffe9a8, #e8c060);
+  box-shadow: inset 0 0 0 2px #b8902a;
+}
+
+.item.ed-gilded .edition {
+  background: #8a6a14;
+}
+
+.spot {
+  position: relative;
+}
+
+.spot.pop .item {
+  animation: pop 0.25s ease-out;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+.float {
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  transform: translateX(-50%);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--accent);
+  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+  animation: rise 0.9s ease-out forwards;
+}
+
+@keyframes rise {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -28px); }
+}
+
+.preview .sum {
+  font-size: 24px;
+}
+
+.preview .sum.done {
+  font-size: 34px;
+  animation: pop 0.3s ease-out;
+}
+
+.lines.counting {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+}
+
+.lines.counting .line {
+  animation: pop 0.25s ease-out;
+  color: var(--paper);
+}
+
+.shake {
+  animation: shake 0.45s;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 2px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-4px, 2px); }
+  80% { transform: translate(3px, -1px); }
+}
+
+.stockhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stock.choosing .slot:not(:disabled) .item {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.special h1 {
+  font-size: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake, .spot.pop .item, .float, .preview .sum.done { animation: none; }
+}
+
 /* Phones held sideways: little height, so the shelf sits left and the crate right, everything compact. */
 @media (orientation: landscape) and (max-height: 500px) {
   .market {
@@ -375,6 +602,7 @@ h3 {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-areas:
       'top top'
+      'rent rent'
       'shelf customer'
       'shelf fly'
       'shelf crate-label'
@@ -384,6 +612,7 @@ h3 {
     padding: 6px 10px 10px;
   }
   .top { grid-area: top; }
+  .rentbar { grid-area: rent; }
   .logo { font-size: 18px; }
   .customer { grid-area: customer; padding: 4px 8px; }
   .customer .who { font-size: 15px; }
@@ -396,7 +625,8 @@ h3 {
   .label { grid-area: crate-label; }
   .crate { grid-area: crate; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .actions { grid-area: actions; }
-  .bell, .rummage { padding: 8px; font-size: 16px; }
+  .bell, .rummage, .haggle { padding: 8px; font-size: 14px; }
+  .rentbar, .finds { grid-column: 1 / -1; }
   .spot, .slot { aspect-ratio: auto; height: 62px; }
   .item { padding: 3px; }
   .item .name { font-size: 11px; }

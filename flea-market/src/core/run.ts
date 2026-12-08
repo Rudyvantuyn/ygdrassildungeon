@@ -2,17 +2,36 @@
  * One run: twelve days at the market. Pure game state and actions, no DOM, so it can be tested and played by a bot.
  */
 import { ITEMS, ITEM_LIST, STARTING_STOCK } from './items';
-import { CUSTOMERS, CUSTOMER_BY_ID, UPGRADES, UPGRADE_BY_ID, scoreShelf, stallSize, type SaleResult } from './rules';
+import {
+  CUSTOMERS,
+  CUSTOMER_BY_ID,
+  EDITIONS,
+  FINDS,
+  FIND_BY_ID,
+  FIND_COST,
+  MAX_FINDS,
+  SPECIALS,
+  SPECIAL_BY_ID,
+  SPECIAL_DAYS,
+  dealChance,
+  scoreShelf,
+  stallSize,
+  type Edition,
+  type Item,
+  type SaleResult,
+  type Shelf,
+} from './rules';
 
 export const DAYS = 12;
-/** Rent due at closing time, day 1 to 12. Tuned with the bot in run.test.ts. */
-export const RENT = [30, 55, 90, 140, 210, 300, 420, 580, 780, 1050, 1400, 1850];
-/** The Minimalist buys at most this many things. */
-export const MINIMALIST_MAX = 4;
+/** Rent due at closing time, day 1 to 12, before a special day's change. Tuned with the bot in run.test.ts. */
+export const RENT = [35, 70, 120, 190, 290, 420, 600, 840, 1150, 1550, 2100, 2800];
+
+export type HaggleOutcome = 'deal' | 'noDeal' | 'walked';
 
 export interface Offer {
-  kind: 'item' | 'upgrade';
+  kind: 'item' | 'find' | 'service';
   id: string;
+  ed?: Edition;
   cost: number;
   sold?: boolean;
 }
@@ -22,28 +41,28 @@ export interface RunState {
   rng: number;
   day: number;
   phase: 'market' | 'morning' | 'over';
-  /** Everything you own (item ids). The supplier restocks it every night. */
-  stock: string[];
-  /** Today's draw pile (shuffled stock minus what was drawn). */
-  pile: string[];
-  crate: string[];
-  shelf: (string | null)[];
-  /** Today's customers, in order; `served` of them have bought. */
+  nextUid: number;
+  stock: Item[];
+  pile: Item[];
+  crate: Item[];
+  shelf: Shelf;
   customers: string[];
   served: number;
+  /** Sales actually made today (a customer who walked off is not one). */
+  salesToday: number;
   takings: number;
   rummagesLeft: number;
   coins: number;
-  upgrades: string[];
+  finds: string[];
+  special?: string;
+  /** The haggle result for the current customer (once per customer). */
+  haggle: number | null;
   offers: Offer[];
-  /** The best sale this run (for the score at the end). */
   bestSale: number;
-  /** All takings this run. */
   totalTakings: number;
   won: boolean;
 }
 
-/** Small seeded random numbers (mulberry32), so a run can be replayed and tested. */
 function next(state: { rng: number }): number {
   let t = (state.rng += 0x6d2b79f5);
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -60,85 +79,97 @@ function shuffle<T>(state: { rng: number }, list: T[]): T[] {
   return a;
 }
 
+function makeItem(state: RunState, id: string, ed?: Edition): Item {
+  return ed ? { id, uid: state.nextUid++, ed } : { id, uid: state.nextUid++ };
+}
+
 export function newRun(seed: number): RunState {
   const state: RunState = {
     seed,
     rng: seed,
     day: 1,
     phase: 'market',
-    stock: [...STARTING_STOCK],
+    nextUid: 1,
+    stock: [],
     pile: [],
     crate: [],
     shelf: [],
     customers: [],
     served: 0,
+    salesToday: 0,
     takings: 0,
     rummagesLeft: 0,
     coins: 0,
-    upgrades: [],
+    finds: [],
+    haggle: null,
     offers: [],
     bestSale: 0,
     totalTakings: 0,
     won: false,
   };
+  state.stock = STARTING_STOCK.map((id) => makeItem(state, id));
   startDay(state);
   return state;
 }
 
 export function rentToday(state: RunState): number {
-  return RENT[Math.min(state.day, DAYS) - 1];
+  const base = RENT[Math.min(state.day, DAYS) - 1];
+  return Math.round(base * (state.special ? (SPECIAL_BY_ID[state.special]?.rent ?? 1) : 1));
 }
 
-/** Opens the stall: shuffle the stock, fill the crate, line up today's customers. */
+export function size(state: RunState) {
+  return stallSize(state.finds, state.special);
+}
+
+/** Opens the stall: today's special, shuffle the stock, fill the crate, line up today's customers. */
 export function startDay(state: RunState): void {
-  const size = stallSize(state.upgrades);
   state.phase = 'market';
+  // The first special (day 3) is never the bank holiday: a heavier rent that early ends too many runs.
+  const specials = SPECIALS.filter((sp) => state.day > 3 || !sp.rent);
+  state.special = SPECIAL_DAYS.includes(state.day) ? specials[Math.floor(next(state) * specials.length)].id : undefined;
+  const sz = size(state);
   state.pile = shuffle(state, state.stock);
   state.crate = [];
-  state.shelf = Array(size.rows * size.cols).fill(null);
+  state.shelf = Array(sz.rows * sz.cols).fill(null);
   state.takings = 0;
   state.served = 0;
-  state.rummagesLeft = size.rummages;
-  // The first day only plain shoppers; later days anyone who has started coming to the market.
+  state.salesToday = 0;
+  state.haggle = null;
+  state.rummagesLeft = sz.rummages;
   const pool = CUSTOMERS.filter((c) => c.fromDay <= state.day && (state.day === 1 || c.id !== 'browser'));
-  state.customers = Array.from({ length: size.customers }, () => pool[Math.floor(next(state) * pool.length)].id);
+  state.customers = Array.from({ length: sz.customers }, () => pool[Math.floor(next(state) * pool.length)].id);
   refill(state);
 }
 
 function refill(state: RunState): void {
-  const size = stallSize(state.upgrades);
   const onShelf = state.shelf.filter(Boolean).length;
-  while (state.crate.length + onShelf < size.crate && state.pile.length) state.crate.push(state.pile.pop()!);
+  while (state.crate.length + onShelf < size(state).crate && state.pile.length) state.crate.push(state.pile.pop()!);
 }
 
-/** Moves crate item `crateIndex` to shelf spot `spot` (swapping with whatever stood there). */
 export function place(state: RunState, crateIndex: number, spot: number): boolean {
   if (state.phase !== 'market' || crateIndex < 0 || crateIndex >= state.crate.length || spot < 0 || spot >= state.shelf.length) return false;
-  const id = state.crate[crateIndex];
+  const it = state.crate[crateIndex];
   const there = state.shelf[spot];
-  state.shelf[spot] = id;
+  state.shelf[spot] = it;
   if (there) state.crate[crateIndex] = there;
   else state.crate.splice(crateIndex, 1);
   return true;
 }
 
-/** Takes the item on shelf spot `spot` back into the crate. */
 export function unplace(state: RunState, spot: number): boolean {
-  const id = state.shelf[spot];
-  if (state.phase !== 'market' || !id) return false;
+  const it = state.shelf[spot];
+  if (state.phase !== 'market' || !it) return false;
   state.shelf[spot] = null;
-  state.crate.push(id);
+  state.crate.push(it);
   return true;
 }
 
-/** Moves an item from one shelf spot to another (swapping). */
 export function move(state: RunState, from: number, to: number): boolean {
   if (state.phase !== 'market' || !state.shelf[from] || to < 0 || to >= state.shelf.length) return false;
   [state.shelf[from], state.shelf[to]] = [state.shelf[to], state.shelf[from]];
   return true;
 }
 
-/** Puts the chosen crate items back and draws as many new ones. */
 export function rummage(state: RunState, crateIndexes: number[]): boolean {
   const picked = [...new Set(crateIndexes)].filter((i) => i >= 0 && i < state.crate.length).sort((a, b) => b - a);
   if (state.phase !== 'market' || !picked.length || state.rummagesLeft <= 0) return false;
@@ -152,21 +183,37 @@ export function currentCustomer(state: RunState): string {
   return state.customers[state.served] ?? 'browser';
 }
 
-/** What the shelf would sell for to the current customer (for the preview while arranging). */
 export function preview(state: RunState): SaleResult {
-  return scoreShelf(state.shelf, stallSize(state.upgrades).cols, currentCustomer(state), state.upgrades);
+  return scoreShelf(state.shelf, {
+    cols: size(state).cols,
+    customer: currentCustomer(state),
+    finds: state.finds,
+    special: state.special,
+    index: state.served,
+    customers: state.customers.length,
+    salesToday: state.salesToday,
+    haggle: state.haggle ?? 1,
+  });
 }
 
-/** Why the bell cannot be rung now, or null. */
 export function sellProblem(state: RunState): string | null {
   if (state.phase !== 'market') return 'The market is closed.';
   const n = state.shelf.filter(Boolean).length;
   if (!n) return 'Put something on the shelf first.';
-  if (currentCustomer(state) === 'minimalist' && n > MINIMALIST_MAX) return `The Minimalist buys at most ${MINIMALIST_MAX} things.`;
+  const max = CUSTOMER_BY_ID[currentCustomer(state)]?.max;
+  if (max && n > max) return `This customer buys at most ${max} things.`;
   return null;
 }
 
-/** The customer buys the whole shelf. Returns the sale, or null when it cannot happen. */
+/** On to the next customer; when nobody is left, or nothing is left to sell, the day closes. */
+function nextCustomer(state: RunState): void {
+  state.served += 1;
+  state.haggle = null;
+  refill(state);
+  const nothingLeft = !state.crate.length && !state.pile.length && !state.shelf.some(Boolean);
+  if (state.served >= state.customers.length || nothingLeft) closeDay(state);
+}
+
 export function sell(state: RunState): SaleResult | null {
   if (sellProblem(state)) return null;
   const sale = preview(state);
@@ -174,16 +221,42 @@ export function sell(state: RunState): SaleResult | null {
   state.totalTakings += sale.total;
   state.bestSale = Math.max(state.bestSale, sale.total);
   state.shelf = state.shelf.map(() => null);
-  state.served += 1;
-  if (state.served >= state.customers.length) closeDay(state);
-  else refill(state);
+  state.salesToday += 1;
+  nextCustomer(state);
   return sale;
 }
 
-/** Wage for the day: a base, a bonus for beating the rent well, and one for every rummage left. */
+/** Why haggling is not possible now, or null. */
+export function haggleProblem(state: RunState): string | null {
+  if (state.phase !== 'market') return 'The market is closed.';
+  if (state.haggle !== null) return 'You already haggled with this customer.';
+  if (!state.shelf.some(Boolean)) return 'Put something on the shelf first.';
+  return null;
+}
+
+/**
+ * Haggle with the current customer, once: a deal raises the price ×1.5; otherwise usually nothing changes, but
+ * sometimes they walk off and the things go back in the crate.
+ */
+export function haggle(state: RunState): HaggleOutcome | null {
+  if (haggleProblem(state)) return null;
+  const roll = next(state);
+  const deal = dealChance(state.finds, currentCustomer(state));
+  if (roll < deal) {
+    state.haggle = 1.5;
+    return 'deal';
+  }
+  if (roll < deal + (1 - deal) * 0.62) {
+    state.haggle = 1;
+    return 'noDeal';
+  }
+  for (let i = 0; i < state.shelf.length; i++) if (state.shelf[i]) unplace(state, i);
+  nextCustomer(state);
+  return 'walked';
+}
+
 export function wage(state: RunState): number {
-  const rent = rentToday(state);
-  return 4 + (state.takings >= rent * 2 ? 2 : 0) + state.rummagesLeft;
+  return 4 + (state.takings >= rentToday(state) * 2 ? 3 : 0) + state.rummagesLeft;
 }
 
 function closeDay(state: RunState): void {
@@ -202,29 +275,64 @@ function closeDay(state: RunState): void {
 }
 
 const RARITY_WEIGHT = { common: 3, uncommon: 2, rare: 1 } as const;
+const SERVICES: { id: Edition; cost: number }[] = [
+  { id: 'polished', cost: 3 },
+  { id: 'signed', cost: 6 },
+  { id: 'gilded', cost: 10 },
+];
 
-/** The morning market: four items and two upgrades you don't have yet. */
+/** The morning market: four items (some special), two stall finds, and one service for an item you own. */
 export function rollOffers(state: RunState): Offer[] {
-  const items: Offer[] = [];
+  const offers: Offer[] = [];
   const bag = ITEM_LIST.flatMap((d) => Array(RARITY_WEIGHT[d.rarity]).fill(d.id) as string[]);
-  while (items.length < 4) {
+  while (offers.length < 4) {
     const id = bag[Math.floor(next(state) * bag.length)];
-    if (items.some((o) => o.id === id)) continue;
-    items.push({ kind: 'item', id, cost: Math.max(1, Math.ceil(ITEMS[id].price / 1.5)) });
+    if (offers.some((o) => o.id === id)) continue;
+    const r = next(state);
+    const ed: Edition | undefined = r < 0.08 ? 'gilded' : r < 0.18 ? 'signed' : r < 0.3 ? 'polished' : undefined;
+    offers.push({ kind: 'item', id, ed, cost: Math.max(1, Math.ceil(ITEMS[id].price / 1.5)) + (ed === 'gilded' ? 5 : ed === 'signed' ? 3 : ed ? 1 : 0) });
   }
-  const free = UPGRADES.filter((u) => !state.upgrades.includes(u.id));
-  const ups = shuffle(state, free).slice(0, 2).map((u): Offer => ({ kind: 'upgrade', id: u.id, cost: u.cost }));
-  return [...items, ...ups];
+  const pool = FINDS.filter((f) => !state.finds.includes(f.id)).flatMap((f) => Array(RARITY_WEIGHT[f.rarity]).fill(f.id) as string[]);
+  while (offers.filter((o) => o.kind === 'find').length < 2 && pool.length) {
+    const id = pool[Math.floor(next(state) * pool.length)];
+    if (offers.some((o) => o.id === id)) continue;
+    offers.push({ kind: 'find', id, cost: FIND_COST[FIND_BY_ID[id].rarity] });
+  }
+  const svc = SERVICES[Math.floor(next(state) * SERVICES.length)];
+  offers.push({ kind: 'service', id: svc.id, cost: svc.cost });
+  return offers;
 }
 
-/** Buys morning offer `index`. */
-export function buy(state: RunState, index: number): boolean {
-  const offer = state.offers[index];
-  if (state.phase !== 'morning' || !offer || offer.sold || state.coins < offer.cost) return false;
-  state.coins -= offer.cost;
-  offer.sold = true;
-  if (offer.kind === 'item') state.stock.push(offer.id);
-  else state.upgrades.push(offer.id);
+export function buyProblem(state: RunState, index: number): string | null {
+  const o = state.offers[index];
+  if (state.phase !== 'morning' || !o) return 'Nothing to buy.';
+  if (o.sold) return 'Already bought.';
+  if (state.coins < o.cost) return `You need ${o.cost} coins.`;
+  if (o.kind === 'find' && state.finds.length >= MAX_FINDS) return `Your stall holds ${MAX_FINDS} finds: sell one first.`;
+  return null;
+}
+
+/** Buys offer `index`. A service needs the stock item to work on (`stockIndex`). */
+export function buy(state: RunState, index: number, stockIndex?: number): boolean {
+  if (buyProblem(state, index)) return false;
+  const o = state.offers[index];
+  if (o.kind === 'service') {
+    const it = stockIndex === undefined ? undefined : state.stock[stockIndex];
+    if (!it || it.ed) return false;
+    it.ed = o.id as Edition;
+  } else if (o.kind === 'item') state.stock.push(makeItem(state, o.id, o.ed));
+  else state.finds.push(o.id);
+  state.coins -= o.cost;
+  o.sold = true;
+  return true;
+}
+
+/** Sells a stall find back for half what it cost. */
+export function sellFind(state: RunState, index: number): boolean {
+  const id = state.finds[index];
+  if (state.phase !== 'morning' || !id) return false;
+  state.finds.splice(index, 1);
+  state.coins += Math.floor(FIND_COST[FIND_BY_ID[id].rarity] / 2);
   return true;
 }
 
@@ -236,7 +344,6 @@ export function sellOff(state: RunState, stockIndex: number): boolean {
   return true;
 }
 
-/** On to the next day at the market. */
 export function nextDay(state: RunState): boolean {
   if (state.phase !== 'morning') return false;
   state.day += 1;
@@ -244,4 +351,4 @@ export function nextDay(state: RunState): boolean {
   return true;
 }
 
-export { CUSTOMER_BY_ID, UPGRADE_BY_ID };
+export { CUSTOMER_BY_ID, EDITIONS, FIND_BY_ID, SPECIAL_BY_ID };

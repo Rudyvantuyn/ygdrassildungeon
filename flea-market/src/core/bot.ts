@@ -1,12 +1,12 @@
 /**
  * A computer player, to tune the rent and to check that a run can be won. It arranges the shelf by trying many
- * arrangements and keeping the best, spreads its items over the day's customers, and shops sensibly.
+ * arrangements and keeping the best, spreads its things over the day's customers, haggles only with a silver tongue,
+ * and shops sensibly. A thoughtful human should beat it.
  */
 import { ITEMS } from './items';
-import { scoreShelf, stallSize, UPGRADE_BY_ID } from './rules';
-import { MINIMALIST_MAX, buy, currentCustomer, nextDay, place, sell, type RunState } from './run';
+import { FIND_BY_ID, MAX_FINDS, scoreShelf, type Item, type Shelf } from './rules';
+import { buy, buyProblem, currentCustomer, haggle, nextDay, place, sell, size, type RunState } from './run';
 
-/** A tiny local random source, separate from the run's own. */
 function rand(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -15,23 +15,27 @@ function rand(seed: number) {
   };
 }
 
-/** Best arrangement of `count` crate items on the shelf, found by random tries and swaps. */
-function bestArrangement(state: RunState, count: number, r: () => number): (string | null)[] {
-  const size = stallSize(state.upgrades);
-  const spots = size.rows * size.cols;
-  const customer = currentCustomer(state);
-  const score = (shelf: (string | null)[]) => scoreShelf(shelf, size.cols, customer, state.upgrades).total;
-  let best: (string | null)[] = [];
+function bestArrangement(state: RunState, count: number, r: () => number): Shelf {
+  const sz = size(state);
+  const spots = sz.rows * sz.cols;
+  const ctx = {
+    cols: sz.cols,
+    customer: currentCustomer(state),
+    finds: state.finds,
+    special: state.special,
+    index: state.served,
+    customers: state.customers.length,
+    salesToday: state.salesToday,
+  };
+  const score = (shelf: Shelf) => scoreShelf(shelf, ctx).total;
+  let best: Shelf = [];
   let bestScore = -1;
-  for (let t = 0; t < 60; t++) {
-    // Pick `count` items (cheapest left over for later customers is not modelled: pick at random, weighted by price).
-    const crate = [...state.crate].sort(() => r() - 0.5).sort((a, b) => ITEMS[b].price - ITEMS[a].price + (r() - 0.5) * 3);
-    const shelf: (string | null)[] = Array(spots).fill(null);
-    const pick = crate.slice(0, count);
+  for (let t = 0; t < 50; t++) {
+    const crate: Item[] = [...state.crate].sort(() => r() - 0.5).sort((a, b) => ITEMS[b.id].price - ITEMS[a.id].price + (r() - 0.5) * 3);
+    const shelf: Shelf = Array(spots).fill(null);
     const free = [...Array(spots).keys()].sort(() => r() - 0.5);
-    pick.forEach((id, k) => (shelf[free[k]] = id));
+    crate.slice(0, count).forEach((it, k) => (shelf[free[k]] = it));
     let s = score(shelf);
-    // Hill-climb with swaps.
     for (let k = 0; k < 40; k++) {
       const a = Math.floor(r() * spots);
       const b = Math.floor(r() * spots);
@@ -48,39 +52,47 @@ function bestArrangement(state: RunState, count: number, r: () => number): (stri
   return best;
 }
 
-/** Plays the current customer: arrange and sell. */
 function serve(state: RunState, r: () => number): void {
-  const size = stallSize(state.upgrades);
+  const sz = size(state);
   const left = state.customers.length - state.served;
   const have = state.crate.length + state.pile.length;
-  let count = Math.min(state.crate.length, size.rows * size.cols, left === 1 ? have : Math.max(2, Math.ceil(have / left)));
-  if (currentCustomer(state) === 'minimalist') count = Math.min(count, MINIMALIST_MAX);
-  const target = bestArrangement(state, count, r);
-  target.forEach((id, spot) => {
-    if (!id) return;
-    const i = state.crate.indexOf(id);
+  let count = Math.min(state.crate.length, sz.rows * sz.cols, left === 1 ? have : Math.max(2, Math.ceil(have / left)));
+  if (currentCustomer(state) === 'minimalist') count = Math.min(count, 4);
+  bestArrangement(state, count, r).forEach((it, spot) => {
+    if (!it) return;
+    const i = state.crate.indexOf(it);
     if (i >= 0) place(state, i, spot);
   });
+  if (state.finds.includes('silverTongue') && currentCustomer(state) !== 'grump') {
+    if (haggle(state) === 'walked') return;
+  }
   sell(state);
 }
 
-const UPGRADE_WISH = ['horseshoe', 'chalkboard', 'priceTags', 'tablecloth', 'thirdRow', 'secondHand', 'biggerCrate', 'fairyLights', 'glue', 'rummageBox'];
+const FIND_WISH = ['closingBell', 'thermos', 'neatFreak', 'priceGun', 'appraiser', 'horseshoe', 'chalkboard', 'luckyCat', 'tablecloth', 'discoBall', 'bunting', 'priceTags', 'thirdRow', 'secondBell', 'biggerCrate', 'bargainBin', 'fairyLights', 'glue', 'twins', 'minimal', 'rummageBox', 'silverTongue'];
 
 function shop(state: RunState): void {
-  // Upgrades first, in order of how much they help; then the dearest items that fit the purse.
   const order = state.offers
     .map((o, i) => ({ o, i }))
     .sort((a, b) => {
-      const rank = (x: typeof a) => (x.o.kind === 'upgrade' ? UPGRADE_WISH.indexOf(x.o.id) : 100 - ITEMS[x.o.id].price);
+      const rank = (x: typeof a) => (x.o.kind === 'find' ? FIND_WISH.indexOf(x.o.id) : x.o.kind === 'service' ? 30 : 100 - ITEMS[x.o.id].price);
       return rank(a) - rank(b);
     });
-  for (const { o, i } of order) if (o.kind === 'upgrade' || !UPGRADE_BY_ID[o.id]) buy(state, i);
+  for (const { o, i } of order) {
+    if (o.kind === 'find' && state.finds.length >= MAX_FINDS) continue;
+    if (buyProblem(state, i)) continue;
+    if (o.kind === 'service') {
+      // Work on the dearest plain item.
+      const idx = state.stock.map((it, k) => ({ it, k })).filter((x) => !x.it.ed).sort((a, b) => ITEMS[b.it.id].price - ITEMS[a.it.id].price)[0]?.k;
+      if (idx !== undefined) buy(state, i, idx);
+    } else buy(state, i);
+  }
+  void FIND_BY_ID;
 }
 
-/** Plays a whole run; returns the last day reached and whether it was won. */
 export function botRun(state: RunState, seed = 1): { day: number; won: boolean } {
   const r = rand(seed);
-  for (let guard = 0; guard < 500 && state.phase !== 'over'; guard++) {
+  for (let guard = 0; guard < 800 && state.phase !== 'over'; guard++) {
     if (state.phase === 'market') serve(state, r);
     else if (state.phase === 'morning') {
       shop(state);
