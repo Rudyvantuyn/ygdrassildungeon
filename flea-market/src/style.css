@@ -1,0 +1,405 @@
+:root {
+  --bg: #2b2118;
+  --wood: #6b4a2e;
+  --wood-dark: #4a321f;
+  --paper: #f3e3c3;
+  --ink: #2a1f16;
+  --accent: #e0a84a;
+  --good: #7fbf6a;
+  --muted: #b89c78;
+  font-family: 'Pixelify Sans', system-ui, sans-serif;
+  color: var(--paper);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 0%, #4a3826, var(--bg) 70%);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.market,
+.morning,
+.over {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--accent);
+}
+
+.stats {
+  display: flex;
+  gap: 12px;
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+
+.stats .ok {
+  color: var(--good);
+}
+
+.stats .coins {
+  color: var(--accent);
+}
+
+.fly {
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.customer {
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  box-shadow: 0 3px 0 #b89c78;
+}
+
+.customer .who {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.customer .wish {
+  grid-column: 1 / -1;
+  font-size: 16px;
+}
+
+.customer .queue {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.flybox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 72px;
+}
+
+.bubble {
+  background: #fff8e8;
+  color: var(--ink);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  position: relative;
+}
+
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  margin-top: -6px;
+  border: 6px solid transparent;
+  border-right-color: #fff8e8;
+  border-left: 0;
+}
+
+.shelf {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: var(--wood);
+  border-radius: 6px;
+  box-shadow: inset 0 -6px 0 var(--wood-dark), 0 4px 0 #1c140d;
+}
+
+.spot {
+  aspect-ratio: 1 / 1.05;
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 4px;
+  border: 2px dashed rgba(255, 255, 255, 0.15);
+  display: flex;
+  min-width: 0;
+}
+
+.spot.held,
+.slot.held {
+  outline: 3px solid var(--accent);
+}
+
+.spot.paired .item {
+  box-shadow: 0 0 0 3px var(--good);
+}
+
+.item {
+  flex: 1;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  position: relative;
+  text-align: left;
+}
+
+.item .kinds {
+  display: flex;
+  gap: 2px;
+}
+
+.item .kind {
+  flex: 1;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.item .name {
+  font-size: 13px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.item .price {
+  font-weight: 700;
+  font-size: 18px;
+  color: #8a5a14;
+}
+
+.item .set {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  font-size: 10px;
+  color: #6a4a8a;
+}
+
+.preview {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.preview .lines {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.crate,
+.stock {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+}
+
+.slot {
+  display: flex;
+  aspect-ratio: 1 / 1.05;
+  border-radius: 4px;
+}
+
+.slot.marked .item {
+  opacity: 0.45;
+  outline: 3px dashed #d85a5a;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+}
+
+.bell,
+.rummage {
+  flex: 1;
+  padding: 14px 10px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.bell {
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: 0 4px 0 #9a6a20;
+}
+
+.bell:disabled {
+  background: #6a5a46;
+  color: #a09078;
+  box-shadow: none;
+}
+
+.rummage {
+  flex: 0 0 38%;
+  background: #4a3a2a;
+  box-shadow: 0 4px 0 #2a1f16;
+}
+
+.rummage.on {
+  background: #8a3a3a;
+}
+
+.rummage:disabled {
+  opacity: 0.5;
+}
+
+h1,
+h2,
+h3 {
+  margin: 6px 0 0;
+  color: var(--accent);
+}
+
+h3 {
+  font-size: 15px;
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.offer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #3a2c1f;
+  border-radius: 6px;
+  padding: 6px;
+  min-height: 120px;
+}
+
+.offer .item {
+  min-height: 90px;
+}
+
+.offer .upgrade {
+  flex: 1;
+  background: #e8d6f0;
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 6px;
+  text-align: left;
+}
+
+.offer .upgrade .name {
+  font-weight: 700;
+}
+
+.offer .upgrade .text {
+  font-size: 13px;
+}
+
+.offer .cost {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.offer.sold,
+.offer:disabled {
+  opacity: 0.5;
+}
+
+.owned {
+  font-size: 14px;
+}
+
+.over {
+  align-items: center;
+  text-align: center;
+  padding-top: 40px;
+}
+
+@media (min-width: 700px) {
+  .item .name {
+    font-size: 14px;
+  }
+  .crate,
+  .stock {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  }
+}
+
+/* Phones held sideways: little height, so the shelf sits left and the crate right, everything compact. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .market {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      'top top'
+      'shelf customer'
+      'shelf fly'
+      'shelf crate-label'
+      'preview crate'
+      'preview actions';
+    gap: 6px 12px;
+    padding: 6px 10px 10px;
+  }
+  .top { grid-area: top; }
+  .logo { font-size: 18px; }
+  .customer { grid-area: customer; padding: 4px 8px; }
+  .customer .who { font-size: 15px; }
+  .customer .wish { font-size: 14px; }
+  .flybox { grid-area: fly; min-height: 0; }
+  .flybox .fly { width: 40px; height: 40px; }
+  .bubble { font-size: 13px; padding: 4px 8px; }
+  .shelf { grid-area: shelf; align-self: start; padding: 6px; gap: 4px; }
+  .preview { grid-area: preview; font-size: 18px; }
+  .label { grid-area: crate-label; }
+  .crate { grid-area: crate; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .actions { grid-area: actions; }
+  .bell, .rummage { padding: 8px; font-size: 16px; }
+  .spot, .slot { aspect-ratio: auto; height: 62px; }
+  .item { padding: 3px; }
+  .item .name { font-size: 11px; }
+  .item .price { font-size: 14px; }
+  .item .set { display: none; }
+}
